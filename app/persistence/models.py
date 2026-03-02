@@ -74,7 +74,10 @@ class IngestModel(Base):
 
 class WorkflowRunModel(Base):
     __tablename__ = "workflow_runs"
-    __table_args__ = (UniqueConstraint("workflow_run_id", "run_version", name="uq_workflow_runs_id_version"),)
+    __table_args__ = (
+        UniqueConstraint("workflow_run_id", "run_version", name="uq_workflow_runs_id_version"),
+        Index("ix_workflow_runs_workflow_run_id_version", "workflow_run_id", "run_version"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
     workflow_run_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
@@ -94,6 +97,7 @@ class CanonicalRecordModel(Base):
     __tablename__ = "canonical_records"
     __table_args__ = (
         UniqueConstraint("canonical_id", "record_version", name="uq_canonical_records_canonical_id_version"),
+        Index("ix_canonical_records_canonical_id_version", "canonical_id", "record_version"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
@@ -118,6 +122,7 @@ class SemanticAssertionModel(Base):
     __tablename__ = "semantic_assertions"
     __table_args__ = (
         UniqueConstraint("assertion_id", "assertion_version", name="uq_semantic_assertions_assertion_id_version"),
+        Index("ix_semantic_assertions_assertion_id_version", "assertion_id", "assertion_version"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
@@ -165,7 +170,11 @@ class LineageRecordModel(Base):
 
 class ReviewTaskModel(Base):
     __tablename__ = "review_tasks"
-    __table_args__ = (UniqueConstraint("task_id", "task_version", name="uq_review_tasks_task_id_version"),)
+    __table_args__ = (
+        UniqueConstraint("task_id", "task_version", name="uq_review_tasks_task_id_version"),
+        Index("ix_review_tasks_task_id_version", "task_id", "task_version"),
+        Index("ix_review_tasks_status_created_at", "status", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
     task_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)

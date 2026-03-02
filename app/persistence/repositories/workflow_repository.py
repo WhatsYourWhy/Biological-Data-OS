@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.persistence.models import WorkflowRunModel
@@ -18,14 +17,16 @@ class WorkflowRepository:
         metadata: dict | None = None,
         event_version: int = 1,
     ) -> WorkflowRunModel:
-        current_version = (
-            self.session.query(func.max(WorkflowRunModel.run_version))
+        latest_run = (
+            self.session.query(WorkflowRunModel.run_version)
             .filter(WorkflowRunModel.workflow_run_id == workflow_run_id)
-            .scalar()
+            .order_by(WorkflowRunModel.run_version.desc())
+            .limit(1)
+            .one_or_none()
         )
         workflow_run = WorkflowRunModel(
             workflow_run_id=workflow_run_id,
-            run_version=(current_version or 0) + 1,
+            run_version=((latest_run[0] if latest_run else 0) + 1),
             status=status,
             run_metadata=metadata or {},
             event_version=event_version,
@@ -35,19 +36,11 @@ class WorkflowRepository:
         return workflow_run
 
     def get_by_workflow_id(self, workflow_run_id: str) -> WorkflowRunModel | None:
-        latest_version = (
-            self.session.query(func.max(WorkflowRunModel.run_version))
-            .filter(WorkflowRunModel.workflow_run_id == workflow_run_id)
-            .scalar()
-        )
-        if latest_version is None:
-            return None
         return (
             self.session.query(WorkflowRunModel)
-            .filter(
-                WorkflowRunModel.workflow_run_id == workflow_run_id,
-                WorkflowRunModel.run_version == latest_version,
-            )
+            .filter(WorkflowRunModel.workflow_run_id == workflow_run_id)
+            .order_by(WorkflowRunModel.run_version.desc())
+            .limit(1)
             .one_or_none()
         )
 
