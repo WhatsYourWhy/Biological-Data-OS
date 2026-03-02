@@ -9,7 +9,8 @@ def apply_validations(payload: dict[str, Any]) -> dict[str, Any]:
 
     if updated.get("analyte") in (None, ""):
         issues.append("missing_analyte")
-    if not isinstance(updated.get("value"), (int, float)):
+    value = updated.get("value")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         issues.append("value_not_numeric")
     if updated.get("unit") in (None, ""):
         issues.append("missing_unit")

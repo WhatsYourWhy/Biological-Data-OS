@@ -206,9 +206,24 @@ class RetrievalService:
             return self._finalize("semantic_search", started, records)
 
         canonical_ids = self.vector_backend.semantic_search(query_text=query_text, limit=limit)
+        latest_canonical_versions = (
+            select(
+                CanonicalRecordModel.canonical_id.label("canonical_id"),
+                func.max(CanonicalRecordModel.record_version).label("max_record_version"),
+            )
+            .where(CanonicalRecordModel.canonical_id.in_(canonical_ids))
+            .group_by(CanonicalRecordModel.canonical_id)
+            .subquery()
+        )
         stmt = (
             select(CanonicalRecordModel)
-            .where(CanonicalRecordModel.canonical_id.in_(canonical_ids))
+            .join(
+                latest_canonical_versions,
+                and_(
+                    CanonicalRecordModel.canonical_id == latest_canonical_versions.c.canonical_id,
+                    CanonicalRecordModel.record_version == latest_canonical_versions.c.max_record_version,
+                ),
+            )
             .order_by(CanonicalRecordModel.created_at.desc())
         )
         rows = self.session.execute(stmt).scalars().all()
