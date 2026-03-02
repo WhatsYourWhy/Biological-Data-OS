@@ -45,13 +45,15 @@ def upgrade() -> None:
         "workflow_runs",
         sa.Column("id", uuid_type, primary_key=True, nullable=False),
         sa.Column("workflow_run_id", sa.String(length=255), nullable=False),
+        sa.Column("run_version", sa.Integer(), nullable=False),
         sa.Column("status", sa.String(length=64), nullable=False),
         sa.Column("metadata", jsonb_type, nullable=False),
         sa.Column("event_version", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.UniqueConstraint("workflow_run_id"),
+        sa.UniqueConstraint("workflow_run_id", "run_version", name="uq_workflow_runs_id_version"),
     )
+    op.create_index("ix_workflow_runs_workflow_run_id", "workflow_runs", ["workflow_run_id"])
 
     op.create_table(
         "raw_artifacts",
@@ -94,20 +96,15 @@ def upgrade() -> None:
         sa.Column("rule_version", sa.String(length=64), nullable=False),
         sa.Column("evidence", jsonb_type, nullable=False),
         sa.Column("event_version", sa.Integer(), nullable=False),
-        sa.Column("is_current", sa.Boolean(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint("canonical_id", "record_version", name="uq_canonical_records_canonical_id_version"),
     )
     op.create_index("ix_canonical_records_canonical_id", "canonical_records", ["canonical_id"])
-    op.create_index(
-        "ix_canonical_records_canonical_id_current",
-        "canonical_records",
-        ["canonical_id", "is_current"],
-    )
-
     op.create_table(
         "semantic_assertions",
         sa.Column("id", uuid_type, primary_key=True, nullable=False),
+        sa.Column("assertion_id", sa.String(length=255), nullable=False),
+        sa.Column("assertion_version", sa.Integer(), nullable=False),
         sa.Column("canonical_record_id", uuid_type, sa.ForeignKey("canonical_records.id"), nullable=False),
         sa.Column("state", sa.String(length=64), nullable=False),
         sa.Column("asserted_value", jsonb_type, nullable=False),
@@ -117,11 +114,14 @@ def upgrade() -> None:
         sa.Column("resolver_details", jsonb_type, nullable=False),
         sa.Column("resolver_version", sa.String(length=64), nullable=False),
         sa.Column("rule_version", sa.String(length=64), nullable=False),
+        sa.Column("ontology_version", sa.String(length=64), nullable=False),
         sa.Column("evidence", jsonb_type, nullable=False),
         sa.Column("event_version", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.UniqueConstraint("assertion_id", "assertion_version", name="uq_semantic_assertions_assertion_id_version"),
     )
+    op.create_index("ix_semantic_assertions_assertion_id", "semantic_assertions", ["assertion_id"])
     op.create_index("ix_semantic_assertions_canonical_record_id", "semantic_assertions", ["canonical_record_id"])
 
     op.create_table(
@@ -144,6 +144,8 @@ def upgrade() -> None:
     op.create_table(
         "review_tasks",
         sa.Column("id", uuid_type, primary_key=True, nullable=False),
+        sa.Column("task_id", sa.String(length=255), nullable=False),
+        sa.Column("task_version", sa.Integer(), nullable=False),
         sa.Column("semantic_assertion_id", uuid_type, sa.ForeignKey("semantic_assertions.id"), nullable=False),
         sa.Column("status", sa.String(length=64), nullable=False),
         sa.Column("priority", sa.String(length=64), nullable=False),
@@ -154,21 +156,24 @@ def upgrade() -> None:
         sa.Column("event_version", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.UniqueConstraint("task_id", "task_version", name="uq_review_tasks_task_id_version"),
     )
+    op.create_index("ix_review_tasks_task_id", "review_tasks", ["task_id"])
     op.create_index("ix_review_tasks_semantic_assertion_id", "review_tasks", ["semantic_assertion_id"])
 
 
 def downgrade() -> None:
     op.drop_index("ix_review_tasks_semantic_assertion_id", table_name="review_tasks")
+    op.drop_index("ix_review_tasks_task_id", table_name="review_tasks")
     op.drop_table("review_tasks")
 
     op.drop_index("ix_lineage_records_workflow_run_id", table_name="lineage_records")
     op.drop_table("lineage_records")
 
     op.drop_index("ix_semantic_assertions_canonical_record_id", table_name="semantic_assertions")
+    op.drop_index("ix_semantic_assertions_assertion_id", table_name="semantic_assertions")
     op.drop_table("semantic_assertions")
 
-    op.drop_index("ix_canonical_records_canonical_id_current", table_name="canonical_records")
     op.drop_index("ix_canonical_records_canonical_id", table_name="canonical_records")
     op.drop_table("canonical_records")
 
@@ -179,5 +184,6 @@ def downgrade() -> None:
     op.drop_index("ix_raw_artifacts_content_hash", table_name="raw_artifacts")
     op.drop_table("raw_artifacts")
 
+    op.drop_index("ix_workflow_runs_workflow_run_id", table_name="workflow_runs")
     op.drop_table("workflow_runs")
     op.drop_table("source_systems")

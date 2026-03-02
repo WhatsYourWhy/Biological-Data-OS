@@ -34,6 +34,7 @@ The core pipeline is split so that deterministic canonicalization happens before
 ### 5) Persistence + schema versioning
 - SQLAlchemy models + repositories in `app/persistence/`
 - Initial migration in `migrations/versions/0001_initial_persistence_schema.py`
+- Versioning and compatibility policy in `docs/persistence_versioning_policy.md`
 
 ## Replayability chain
 The repository includes integration tests that exercise replayability and escalation behavior:

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import uuid
+
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.persistence.models import ReviewTaskModel
@@ -20,8 +23,18 @@ class ReviewRepository:
         resolution_note: str | None = None,
         evidence: dict | None = None,
         event_version: int = 1,
+        task_id: str | None = None,
     ) -> ReviewTaskModel:
+        stable_task_id = task_id or str(uuid.uuid4())
+        current_version = (
+            self.session.query(func.max(ReviewTaskModel.task_version))
+            .filter(ReviewTaskModel.task_id == stable_task_id)
+            .scalar()
+        )
+
         task = ReviewTaskModel(
+            task_id=stable_task_id,
+            task_version=(current_version or 0) + 1,
             semantic_assertion_id=semantic_assertion_id,
             status=status,
             priority=priority,

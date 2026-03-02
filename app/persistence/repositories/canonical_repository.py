@@ -31,11 +31,6 @@ class CanonicalRepository:
         )
         next_version = (current_version or 0) + 1
 
-        self.session.query(CanonicalRecordModel).filter(
-            CanonicalRecordModel.canonical_id == canonical_id,
-            CanonicalRecordModel.is_current.is_(True),
-        ).update({CanonicalRecordModel.is_current: False})
-
         record = CanonicalRecordModel(
             canonical_id=canonical_id,
             record_version=next_version,
@@ -48,16 +43,25 @@ class CanonicalRepository:
             rule_version=rule_version,
             evidence=evidence or {},
             event_version=event_version,
-            is_current=True,
         )
         self.session.add(record)
         self.session.flush()
         return record
 
     def get_current(self, canonical_id: str) -> CanonicalRecordModel | None:
+        latest_version = (
+            self.session.query(func.max(CanonicalRecordModel.record_version))
+            .filter(CanonicalRecordModel.canonical_id == canonical_id)
+            .scalar()
+        )
+        if latest_version is None:
+            return None
         return (
             self.session.query(CanonicalRecordModel)
-            .filter(CanonicalRecordModel.canonical_id == canonical_id, CanonicalRecordModel.is_current.is_(True))
+            .filter(
+                CanonicalRecordModel.canonical_id == canonical_id,
+                CanonicalRecordModel.record_version == latest_version,
+            )
             .one_or_none()
         )
 

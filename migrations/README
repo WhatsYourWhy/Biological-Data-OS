@@ -1,1 +1,22 @@
 Alembic migration environment for Biological Data OS persistence models.
+
+## Local bootstrap
+
+```bash
+python -m pip install -e '.[dev]'
+alembic upgrade head
+```
+
+## Recreate from scratch
+
+```bash
+rm -f bio_data_os.db
+alembic upgrade head
+```
+
+## Downgrade/upgrade compatibility check
+
+```bash
+alembic downgrade base
+alembic upgrade head
+```
