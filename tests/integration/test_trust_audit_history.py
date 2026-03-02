@@ -39,6 +39,7 @@ def test_lineage_is_append_only_and_reconstructs_full_entity_history() -> None:
     raw_event = next(event for event in final_events if event.event_name == "raw_artifact.stored")
     ingest_event = next(event for event in final_events if event.event_name == "ingest.received")
     canonical_event = next(event for event in final_events if event.event_name == "canonical_record.created")
+    semantic_policy_event = next(event for event in final_events if event.event_name == "policy.semantic_resolution.evaluated")
     semantic_event = next(event for event in final_events if event.event_name == "semantic_assertion.created")
     review_open_event = next(event for event in final_events if event.event_name == "review_task.opened")
     review_resolved_event = next(event for event in final_events if event.event_name == "review_task.resolved")
@@ -46,10 +47,12 @@ def test_lineage_is_append_only_and_reconstructs_full_entity_history() -> None:
 
     assert ingest_event.input_refs[0].record_id == raw_event.output_refs[0].record_id
     assert canonical_event.input_refs[0].record_id == ingest_event.output_refs[0].record_id
+    assert semantic_policy_event.metadata["decision"]["check_point"] == "semantic_resolution.confidence"
     assert semantic_event.metadata["state"] == "rejected"
     assert review_open_event.metadata["reason"].startswith("ambiguous_mapping")
     assert review_resolved_event.metadata["decision"] == "rejected"
     assert semantic_rejected_event.metadata["task_id"] == str(result.review_task.id)
+    assert final_events[-1].event_name == "semantic_assertion.rejected"
 
     audit_bundle = pipeline.lineage_service.export_audit_bundle(workflow_run_id="wf-trust-200")
     assert audit_bundle["event_count"] == len(final_events)

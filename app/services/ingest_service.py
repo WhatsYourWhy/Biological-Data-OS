@@ -176,6 +176,9 @@ class IngestService:
                 ingest_record_ref=canonical_record.ingest_record_ref,
                 canonical_payload=canonical_record.canonical_payload,
             )
+            policy_decisions = canonical_record.metadata.get("policy_decisions", [])
+            if not policy_decisions:
+                raise PolicyCheckFailedError("missing_policy_artifact:canonicalization.promotion")
             self.lineage_service.append_event(
                 "canonical_record.created",
                 operation_name=canonical_record.operation_name,

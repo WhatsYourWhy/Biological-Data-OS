@@ -21,11 +21,11 @@ CRITICAL_LINEAGE_EVENT_TYPES: frozenset[str] = frozenset(
 
 REQUIRED_EVENTS_BY_ACTION: dict[str, frozenset[str]] = {
     "ingest": frozenset({"workflow_run.started", "canonical_record.created", "workflow_run.completed"}),
-    "pipeline.semantic_resolution": frozenset({"semantic_assertion.created"}),
+    "pipeline.semantic_resolution": frozenset({"policy.semantic_resolution.evaluated", "semantic_assertion.created"}),
     "pipeline.blocked": frozenset({"workflow_run.blocked"}),
     "review.open_task": frozenset({"review_task.opened"}),
-    "review.resolve_task": frozenset({"review_task.resolved", "semantic_assertion.resolved"}),
-    "review.reject_task": frozenset({"review_task.resolved", "semantic_assertion.rejected"}),
+    "review.resolve_task": frozenset({"policy.review_resolution.evaluated", "review_task.resolved", "semantic_assertion.resolved"}),
+    "review.reject_task": frozenset({"policy.review_resolution.evaluated", "review_task.resolved", "semantic_assertion.rejected"}),
     "replay.reprocess": frozenset({"semantic_assertion.reprocessed"}),
 }
 
