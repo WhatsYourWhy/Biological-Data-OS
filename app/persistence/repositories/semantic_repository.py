@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.persistence.models import SemanticAssertionModel
+from app.persistence.repositories._validation import require_non_empty
 
 
 class SemanticRepository:
@@ -48,9 +49,9 @@ class SemanticRepository:
             inferred_value=inferred_value,
             rejected_reason=rejected_reason,
             resolver_details=resolver_details or {},
-            resolver_version=resolver_version,
-            rule_version=rule_version,
-            ontology_version=ontology_version,
+            resolver_version=require_non_empty(resolver_version, field_name="resolver_version"),
+            rule_version=require_non_empty(rule_version, field_name="rule_version"),
+            ontology_version=require_non_empty(ontology_version, field_name="ontology_version"),
             evidence={**(evidence or {}), "policy_outcomes": policy_outcomes or []},
             event_version=event_version,
         )

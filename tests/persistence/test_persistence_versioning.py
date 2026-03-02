@@ -208,3 +208,143 @@ def test_lineage_repository_rejects_mutation_operations() -> None:
     with pytest.raises(Exception):
         lineage_repository.delete_event(record.id)
 
+
+
+def test_version_fields_are_enforced_on_write_paths() -> None:
+    session = build_session()
+    source_repository = SourceRepository(session)
+    ingest_repository = IngestRepository(session)
+    canonical_repository = CanonicalRepository(session)
+    semantic_repository = SemanticRepository(session)
+    workflow_repository = WorkflowRepository(session)
+    lineage_repository = LineageRepository(session)
+
+    source = source_repository.create_source_system(name="enforcement")
+    artifact = source_repository.create_raw_artifact(
+        source_system_id=source.id,
+        content_hash="enforce-hash",
+        media_type="application/json",
+    )
+
+    with pytest.raises(ValueError, match="schema_version_must_be_non_empty"):
+        ingest_repository.create_ingest(
+            raw_artifact_id=artifact.id,
+            ingestion_batch_id="batch",
+            schema_version="   ",
+            normalized_payload={"k": "v"},
+        )
+
+    ingest = ingest_repository.create_ingest(
+        raw_artifact_id=artifact.id,
+        ingestion_batch_id="batch",
+        schema_version="schema-v1",
+        normalized_payload={"k": "v"},
+    )
+
+    with pytest.raises(ValueError, match="resolver_version_must_be_non_empty"):
+        canonical_repository.create_version(
+            canonical_id="can-enforce",
+            ingest_id=ingest.id,
+            canonical_schema_version="schema-v1",
+            canonical_payload={"k": "v"},
+            resolver_version="",
+            rule_version="rule-v1",
+        )
+
+    canonical = canonical_repository.create_version(
+        canonical_id="can-enforce",
+        ingest_id=ingest.id,
+        canonical_schema_version="schema-v1",
+        canonical_payload={"k": "v"},
+        resolver_version="resolver-v1",
+        rule_version="rule-v1",
+    )
+
+    with pytest.raises(ValueError, match="ontology_version_must_be_non_empty"):
+        semantic_repository.create_assertion(
+            canonical_record_id=canonical.id,
+            state="asserted",
+            asserted_value={"k": "v"},
+            resolver_version="resolver-v1",
+            rule_version="rule-v1",
+            ontology_version="",
+        )
+
+    workflow = workflow_repository.create_run(workflow_run_id="wf-enforce")
+    with pytest.raises(ValueError, match="operation_version_must_be_non_empty"):
+        lineage_repository.append_event(
+            workflow_run_id=workflow.id,
+            event_name="workflow.step",
+            operation_name="ingest",
+            operation_version=" ",
+        )
+
+
+def test_replay_across_historical_schema_rule_resolver_versions() -> None:
+    session = build_session()
+    source_repository = SourceRepository(session)
+    ingest_repository = IngestRepository(session)
+    canonical_repository = CanonicalRepository(session)
+    semantic_repository = SemanticRepository(session)
+
+    source = source_repository.create_source_system(name="compat")
+    artifact = source_repository.create_raw_artifact(
+        source_system_id=source.id,
+        content_hash="compat-hash",
+        media_type="application/json",
+    )
+
+    ingest_v1 = ingest_repository.create_ingest(
+        raw_artifact_id=artifact.id,
+        ingestion_batch_id="batch-compat",
+        schema_version="schema-v1",
+        normalized_payload={"gene": "BRCA1"},
+    )
+    canonical_v1 = canonical_repository.create_version(
+        canonical_id="compat-can",
+        ingest_id=ingest_v1.id,
+        canonical_schema_version="schema-v1",
+        canonical_payload={"gene": "BRCA1"},
+        resolver_version="resolver-v1",
+        rule_version="rules-v1",
+    )
+
+    semantic_v1 = semantic_repository.create_assertion(
+        canonical_record_id=canonical_v1.id,
+        state="asserted",
+        asserted_value={"gene": "BRCA1"},
+        resolver_version="resolver-v1",
+        rule_version="rules-v1",
+        ontology_version="ont-v1",
+    )
+
+    canonical_v2 = canonical_repository.create_version(
+        canonical_id="compat-can",
+        ingest_id=ingest_v1.id,
+        canonical_schema_version="schema-v2",
+        canonical_payload={"gene": "BRCA1", "symbol": "BRCA1"},
+        resolver_version="resolver-v2",
+        rule_version="rules-v2",
+    )
+
+    semantic_repository.create_assertion(
+        assertion_id=semantic_v1.assertion_id,
+        canonical_record_id=canonical_v2.id,
+        state="canonicalized",
+        asserted_value={"gene": "BRCA1"},
+        canonicalized_value={"gene": "BRCA1", "symbol": "BRCA1"},
+        resolver_version="resolver-v2",
+        rule_version="rules-v2",
+        ontology_version="ont-v2",
+    )
+
+    session.commit()
+
+    canonical_versions = canonical_repository.list_versions("compat-can")
+    assert [record.canonical_schema_version for record in canonical_versions] == ["schema-v1", "schema-v2"]
+    assert canonical_versions[0].rule_version == "rules-v1"
+    assert canonical_versions[1].rule_version == "rules-v2"
+
+    semantic_versions = semantic_repository.list_assertions_for_canonical(canonical_v1.id)
+    assert len(semantic_versions) == 1
+    assert semantic_versions[0].ontology_version == "ont-v1"

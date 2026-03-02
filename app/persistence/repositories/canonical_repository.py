@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.persistence.models import CanonicalRecordModel
+from app.persistence.repositories._validation import require_non_empty
 
 
 class CanonicalRepository:
@@ -37,12 +38,12 @@ class CanonicalRepository:
             canonical_id=canonical_id,
             record_version=next_version,
             ingest_id=ingest_id,
-            canonical_schema_version=canonical_schema_version,
+            canonical_schema_version=require_non_empty(canonical_schema_version, field_name="canonical_schema_version"),
             canonical_payload=canonical_payload,
             quality_flags=quality_flags or {},
             resolver_details=resolver_details or {},
-            resolver_version=resolver_version,
-            rule_version=rule_version,
+            resolver_version=require_non_empty(resolver_version, field_name="resolver_version"),
+            rule_version=require_non_empty(rule_version, field_name="rule_version"),
             evidence={**(evidence or {}), "policy_outcomes": policy_outcomes or []},
             event_version=event_version,
         )

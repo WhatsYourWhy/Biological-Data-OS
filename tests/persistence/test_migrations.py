@@ -4,6 +4,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect
 
 
@@ -12,6 +13,19 @@ def _alembic_config(tmp_path: Path) -> Config:
     db_path = tmp_path / "migration_test.db"
     config.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
     return config
+
+
+def test_migration_chain_is_linear_and_ordered() -> None:
+    config = Config("alembic.ini")
+    script_dir = ScriptDirectory.from_config(config)
+
+    revisions = list(script_dir.walk_revisions(base="base", head="heads"))
+    ordered = list(reversed(revisions))
+    revision_ids = [revision.revision for revision in ordered]
+
+    assert revision_ids == ["0001_initial_persistence_schema", "0002_performance_indexes"]
+    assert ordered[0].down_revision is None
+    assert ordered[1].down_revision == ordered[0].revision
 
 
 def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
@@ -33,3 +47,23 @@ def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
     command.downgrade(config, "base")
     downgraded = inspect(create_engine(config.get_main_option("sqlalchemy.url"), future=True))
     assert "canonical_records" not in downgraded.get_table_names()
+
+
+def test_migrations_are_repeatable_and_support_stepwise_rollback(tmp_path: Path) -> None:
+    config = _alembic_config(tmp_path)
+
+    command.upgrade(config, "head")
+    command.upgrade(config, "head")
+
+    engine = create_engine(config.get_main_option("sqlalchemy.url"), future=True)
+    inspector = inspect(engine)
+    assert "ix_review_tasks_status_created_at" in {index["name"] for index in inspector.get_indexes("review_tasks")}
+
+    command.downgrade(config, "0001_initial_persistence_schema")
+    downgraded_to_v1 = inspect(create_engine(config.get_main_option("sqlalchemy.url"), future=True))
+    assert "ix_review_tasks_status_created_at" not in {index["name"] for index in downgraded_to_v1.get_indexes("review_tasks")}
+    assert "ix_review_tasks_task_id" in {index["name"] for index in downgraded_to_v1.get_indexes("review_tasks")}
+
+    command.downgrade(config, "base")
+    base = inspect(create_engine(config.get_main_option("sqlalchemy.url"), future=True))
+    assert "review_tasks" not in base.get_table_names()

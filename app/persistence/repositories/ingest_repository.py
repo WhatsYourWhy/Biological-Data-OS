@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.persistence.models import IngestModel
+from app.persistence.repositories._validation import require_non_empty
 
 
 class IngestRepository:
@@ -23,7 +24,7 @@ class IngestRepository:
         ingest = IngestModel(
             raw_artifact_id=raw_artifact_id,
             ingestion_batch_id=ingestion_batch_id,
-            schema_version=schema_version,
+            schema_version=require_non_empty(schema_version, field_name="schema_version"),
             normalized_payload=normalized_payload,
             event_version=event_version,
         )

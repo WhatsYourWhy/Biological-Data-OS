@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.persistence.models import LineageRecordModel
 from app.services.errors import AppendOnlyViolationError
+from app.persistence.repositories._validation import require_non_empty
 
 
 class LineageRepository:
@@ -31,9 +32,9 @@ class LineageRepository:
         record = LineageRecordModel(
             workflow_run_id=workflow_run_id,
             sequence_number=(sequence or 0) + 1,
-            event_name=event_name,
-            operation_name=operation_name,
-            operation_version=operation_version,
+            event_name=require_non_empty(event_name, field_name="event_name"),
+            operation_name=require_non_empty(operation_name, field_name="operation_name"),
+            operation_version=require_non_empty(operation_version, field_name="operation_version"),
             input_refs=input_refs or [],
             output_refs=output_refs or [],
             event_metadata=metadata or {},
