@@ -25,11 +25,19 @@ def test_replay_chain_links_canonical_to_raw_and_transform_metadata() -> None:
     assert "raw_artifact.stored" in event_names
     assert "ingest.received" in event_names
     assert "canonical_record.created" in event_names
+    assert "canonical_record.replay_verified" in event_names
 
     raw_event = next(event for event in events if event.event_name == "raw_artifact.stored")
     canonical_event = next(event for event in events if event.event_name == "canonical_record.created")
+    replay_event = next(event for event in events if event.event_name == "canonical_record.replay_verified")
 
     assert raw_event.metadata["content_hash"] == envelope.raw_artifact.content_hash
     assert envelope.canonical_record.metadata["rule_execution"]
+    assert envelope.canonical_record.metadata["input_artifact_hash"] == envelope.raw_artifact.content_hash
+    assert envelope.canonical_record.metadata["transform_function_id"] == "canonicalization.rule_engine.run"
+    assert envelope.canonical_record.metadata["transform_version"]
+    assert envelope.canonical_record.metadata["runtime_context"]
+    assert envelope.canonical_record.metadata["replay_verification"]["matched"] is True
     assert canonical_event.metadata["transform_metadata"]["rule_execution"]
     assert canonical_event.operation_version == envelope.canonical_record.operation_version
+    assert replay_event.metadata["matched"] is True
