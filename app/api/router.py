@@ -1,11 +1,10 @@
 from fastapi import APIRouter
 
+from app.api import lineage, review
 from app.api.routes import (
     canonical_records,
     health,
     ingest,
-    lineage,
-    review,
     semantic_assertions,
     sources,
     workflows,
