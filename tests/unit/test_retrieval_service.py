@@ -254,3 +254,29 @@ def test_semantic_search_honors_actor_role_for_policy_redaction() -> None:
 
     allowed = service.semantic_search(query_text="crp", actor_role="reader")
     assert allowed.records[0]["payload"]["analyte"] == "crp"
+
+
+def test_semantic_search_returns_latest_canonical_version_only() -> None:
+    session = build_session()
+    canonical_record_id = seed_data(session)
+    first_version = session.get(CanonicalRecordModel, canonical_record_id)
+    assert first_version is not None
+
+    canonical_repository = CanonicalRepository(session)
+    canonical_repository.create_version(
+        canonical_id="canonical-r1",
+        ingest_id=first_version.ingest_id,
+        canonical_schema_version="v2",
+        canonical_payload={"analyte": "crp", "value": 4.2},
+        resolver_version="resolver-v2",
+        rule_version="rules-v2",
+        evidence={"source": "retrieval-lims"},
+    )
+    session.commit()
+
+    service = RetrievalService(session, vector_backend=StaticVectorBackend(["canonical-r1"]))
+    result = service.semantic_search(query_text="crp", actor_role="reader")
+
+    assert len(result.records) == 1
+    assert result.records[0]["record_version"] == 2
+    assert result.records[0]["payload"]["value"] == 4.2

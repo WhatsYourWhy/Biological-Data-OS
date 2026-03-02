@@ -21,6 +21,9 @@ def list_lineage_events(
     else:
         events = lineage_service.list_events(event_prefix=event_prefix)
 
+    if event_prefix and (workflow_run_id or (record_type and record_id)):
+        events = [event for event in events if event.event_name.startswith(event_prefix)]
+
     return {"events": [event.model_dump(mode="json") for event in events]}
 
 
