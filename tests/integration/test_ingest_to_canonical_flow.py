@@ -1,14 +1,46 @@
-from fastapi.testclient import TestClient
+from uuid import UUID
 
-from app.main import app
+from app.adapters.csv_assay_adapter import CsvAssayAdapter
+from app.services.canonicalization_service import CanonicalizationService
 
-client = TestClient(app)
 
+def test_deterministic_replay_ingest_to_canonical() -> None:
+    adapter = CsvAssayAdapter()
+    service = CanonicalizationService()
 
-def test_ingest_to_canonical_flow_placeholder() -> None:
-    ingest_response = client.post("/ingest/")
-    canonical_response = client.get("/canonical-records/")
+    raw = {
+        "sample_id": "S-001",
+        "analyte": "Glu",
+        "value": "100",
+        "unit": "mg/dl",
+        "subject_id": "P-001",
+    }
+    normalized_payload = adapter.adapt(raw)
 
-    assert ingest_response.status_code == 200
-    assert canonical_response.status_code == 200
-    assert canonical_response.json() == {"records": []}
+    ingest_one = service.ingest_from_payload(
+        normalized_payload,
+        source_record_ref=UUID("11111111-1111-1111-1111-111111111111"),
+        batch_id="batch-1",
+    )
+    ingest_two = service.ingest_from_payload(
+        normalized_payload,
+        source_record_ref=UUID("11111111-1111-1111-1111-111111111111"),
+        batch_id="batch-1",
+    )
+
+    canonical_one = service.canonicalize(
+        ingest_one,
+        canonical_id="can-1",
+        workflow_run_id="wf-1",
+    )
+    canonical_two = service.canonicalize(
+        ingest_two,
+        canonical_id="can-2",
+        workflow_run_id="wf-1",
+    )
+
+    assert canonical_one.canonical_payload == canonical_two.canonical_payload
+    assert canonical_one.metadata["rule_execution"] == canonical_two.metadata["rule_execution"]
+    assert canonical_one.canonical_payload["analyte"] == "glucose"
+    assert canonical_one.canonical_payload["unit"] == "g/l"
+    assert canonical_one.canonical_payload["value"] == 1.0
