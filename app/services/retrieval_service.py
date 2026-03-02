@@ -6,7 +6,7 @@ from time import perf_counter
 from typing import Protocol
 
 from sqlalchemy import Select, and_, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.persistence.models import CanonicalRecordModel, LineageRecordModel, SemanticAssertionModel, WorkflowRunModel
 
@@ -113,17 +113,49 @@ class RetrievalService:
         actor_role: str = "reader",
     ) -> RetrievalResult:
         started = perf_counter()
+        latest_canonical_versions = (
+            select(
+                CanonicalRecordModel.canonical_id.label("canonical_id"),
+                func.max(CanonicalRecordModel.record_version).label("max_record_version"),
+            )
+            .group_by(CanonicalRecordModel.canonical_id)
+            .subquery()
+        )
+        latest_assertion_versions = (
+            select(
+                SemanticAssertionModel.assertion_id.label("assertion_id"),
+                func.max(SemanticAssertionModel.assertion_version).label("max_assertion_version"),
+            )
+            .group_by(SemanticAssertionModel.assertion_id)
+            .subquery()
+        )
+        canonical_alias = aliased(CanonicalRecordModel)
+        assertion_alias = aliased(SemanticAssertionModel)
         stmt: Select = (
-            select(CanonicalRecordModel, SemanticAssertionModel)
-            .join(SemanticAssertionModel, SemanticAssertionModel.canonical_record_id == CanonicalRecordModel.id)
-            .order_by(CanonicalRecordModel.created_at.desc())
+            select(canonical_alias, assertion_alias)
+            .join(
+                latest_canonical_versions,
+                and_(
+                    canonical_alias.canonical_id == latest_canonical_versions.c.canonical_id,
+                    canonical_alias.record_version == latest_canonical_versions.c.max_record_version,
+                ),
+            )
+            .join(assertion_alias, assertion_alias.canonical_record_id == canonical_alias.id)
+            .join(
+                latest_assertion_versions,
+                and_(
+                    assertion_alias.assertion_id == latest_assertion_versions.c.assertion_id,
+                    assertion_alias.assertion_version == latest_assertion_versions.c.max_assertion_version,
+                ),
+            )
+            .order_by(canonical_alias.created_at.desc())
             .limit(limit)
         )
         predicates = []
         if state:
-            predicates.append(SemanticAssertionModel.state == state)
+            predicates.append(assertion_alias.state == state)
         if analyte:
-            predicates.append(func.lower(CanonicalRecordModel.canonical_payload["analyte"].as_string()) == analyte.lower())
+            predicates.append(func.lower(canonical_alias.canonical_payload["analyte"].as_string()) == analyte.lower())
         if predicates:
             stmt = stmt.where(and_(*predicates))
 
@@ -199,12 +231,23 @@ class RetrievalService:
         canonical_result = self._serialize_canonical(canonical, actor_role=actor_role)
         if canonical_result.get("access") == "denied":
             return canonical_result
+        assertion_policy_outcomes = assertion.evidence.get("policy_outcomes", [])
+        if self._is_denied(policy_outcomes=assertion_policy_outcomes, actor_role=actor_role):
+            canonical_result["semantic"] = {
+                "assertion_id": assertion.assertion_id,
+                "assertion_version": assertion.assertion_version,
+                "access": "denied",
+                "policy_outcomes": assertion_policy_outcomes,
+            }
+            return canonical_result
         canonical_result["semantic"] = {
             "assertion_id": assertion.assertion_id,
+            "assertion_version": assertion.assertion_version,
             "state": assertion.state,
             "asserted_value": assertion.asserted_value,
             "canonicalized_value": assertion.canonicalized_value,
             "inferred_value": assertion.inferred_value,
+            "policy_outcomes": assertion_policy_outcomes,
         }
         return canonical_result
 

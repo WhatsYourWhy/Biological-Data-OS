@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.persistence.models import SemanticAssertionModel
+from app.persistence.models import CanonicalRecordModel, SemanticAssertionModel
 from app.persistence.repositories.canonical_repository import CanonicalRepository
 from app.persistence.repositories.ingest_repository import IngestRepository
 from app.persistence.repositories.lineage_repository import LineageRepository
@@ -96,6 +96,70 @@ def test_filter_cohort_preserves_semantic_state() -> None:
     assert len(result.records) == 1
     assert result.records[0]["semantic"]["state"] == "canonicalized"
     assert result.records[0]["semantic"]["canonicalized_value"] == {"code": "LOINC:1988-5"}
+
+
+def test_filter_cohort_returns_latest_versions_only() -> None:
+    session = build_session()
+    canonical_record_id = seed_data(session)
+
+    canonical_repository = CanonicalRepository(session)
+    semantic_repository = SemanticRepository(session)
+
+    first_version = session.get(CanonicalRecordModel, canonical_record_id)
+    assert first_version is not None
+
+    latest_canonical = canonical_repository.create_version(
+        canonical_id="canonical-r1",
+        ingest_id=first_version.ingest_id,
+        canonical_schema_version="v2",
+        canonical_payload={"analyte": "crp", "value": 3.1},
+        resolver_version="resolver-v2",
+        rule_version="rules-v2",
+        evidence={"source": "retrieval-lims"},
+    )
+
+    original_assertion = session.query(SemanticAssertionModel).one()
+    semantic_repository.create_assertion(
+        canonical_record_id=latest_canonical.id,
+        assertion_id=original_assertion.assertion_id,
+        state="inferred",
+        asserted_value={"analyte": "crp"},
+        canonicalized_value={"code": "LOINC:1988-5"},
+        inferred_value={"severity": "high"},
+        resolver_version="resolver-v2",
+        rule_version="rules-v2",
+        ontology_version="loinc-2026-02",
+    )
+    session.commit()
+
+    service = RetrievalService(session)
+    result = service.filter_cohort(analyte="crp", actor_role="reader")
+
+    assert len(result.records) == 1
+    assert result.records[0]["record_version"] == 2
+    assert result.records[0]["payload"]["value"] == 3.1
+    assert result.records[0]["semantic"]["assertion_version"] == 2
+    assert result.records[0]["semantic"]["state"] == "inferred"
+
+
+def test_filter_cohort_enforces_assertion_policy() -> None:
+    session = build_session()
+    seed_data(session)
+    assertion = session.query(SemanticAssertionModel).one()
+    assertion.evidence = {
+        **assertion.evidence,
+        "policy_outcomes": [{"actor": "reader", "allowed": False, "reason": "semantic_restricted"}],
+    }
+    session.commit()
+
+    service = RetrievalService(session)
+    restricted_result = service.filter_cohort(state="canonicalized", analyte="crp", actor_role="reader")
+
+    assert restricted_result.records[0]["semantic"]["access"] == "denied"
+    assert "asserted_value" not in restricted_result.records[0]["semantic"]
+
+    allowed_result = service.filter_cohort(state="canonicalized", analyte="crp", actor_role="analyst")
+    assert allowed_result.records[0]["semantic"]["state"] == "canonicalized"
 
 
 def test_traverse_lineage_returns_ordered_events() -> None:
