@@ -153,7 +153,7 @@ class RetrievalService:
         ]
         return self._finalize("lineage_traversal", started, records)
 
-    def semantic_search(self, *, query_text: str, limit: int = 10) -> RetrievalResult:
+    def semantic_search(self, *, query_text: str, limit: int = 10, actor_role: str = "reader") -> RetrievalResult:
         started = perf_counter()
         if self.vector_backend is None:
             records = [
@@ -172,7 +172,7 @@ class RetrievalService:
             .order_by(CanonicalRecordModel.created_at.desc())
         )
         rows = self.session.execute(stmt).scalars().all()
-        records = [self._serialize_canonical(row, actor_role="reader") for row in rows]
+        records = [self._serialize_canonical(row, actor_role=actor_role) for row in rows]
         return self._finalize("semantic_search", started, records, candidate_count=max(1, len(canonical_ids)))
 
     def _serialize_canonical(self, row: CanonicalRecordModel, *, actor_role: str) -> dict:

@@ -16,6 +16,14 @@ from app.persistence.repositories.workflow_repository import WorkflowRepository
 from app.services.retrieval_service import RetrievalObservability, RetrievalService
 
 
+class StaticVectorBackend:
+    def __init__(self, canonical_ids: list[str]) -> None:
+        self.canonical_ids = canonical_ids
+
+    def semantic_search(self, *, query_text: str, limit: int) -> list[str]:
+        return self.canonical_ids[:limit]
+
+
 def build_session() -> Session:
     engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
     Base.metadata.create_all(engine)
@@ -134,3 +142,16 @@ def test_observability_captures_latency_hit_quality_and_stale_index() -> None:
     assert event.latency_ms >= 0
     assert event.hit_quality == 1.0
     assert event.stale_index_detected is True
+
+
+def test_semantic_search_honors_actor_role_for_policy_redaction() -> None:
+    session = build_session()
+    seed_data(session)
+    service = RetrievalService(session, vector_backend=StaticVectorBackend(["canonical-r1"]))
+
+    denied = service.semantic_search(query_text="crp", actor_role="restricted_user")
+    assert denied.records[0]["access"] == "denied"
+    assert "payload" not in denied.records[0]
+
+    allowed = service.semantic_search(query_text="crp", actor_role="reader")
+    assert allowed.records[0]["payload"]["analyte"] == "crp"
