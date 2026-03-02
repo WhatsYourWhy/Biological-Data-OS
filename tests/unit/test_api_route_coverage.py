@@ -1,0 +1,13 @@
+from app.main import app
+
+
+def test_api_route_prefixes_cover_required_domains() -> None:
+    paths = set(app.openapi()["paths"].keys())
+
+    assert "/ingest/" in paths
+    assert "/canonical-records/" in paths
+    assert "/semantic-assertions/" in paths
+    assert "/review/" in paths
+    assert "/lineage/" in paths
+    assert "/lineage/audit-export/{workflow_run_id}" in paths
+    assert "/workflows/" in paths
