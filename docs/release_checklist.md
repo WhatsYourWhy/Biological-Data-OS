@@ -1,34 +1,68 @@
-# Release validation checklist
+# Release Checklist Template
 
-Use this checklist before tagging or promoting the current release.
+Use this mandatory template before tagging, promoting, or announcing a release.
 
-## 1) Environment + dependency sanity
-- [ ] `python -m pip install -e '.[dev]'`
-- [ ] `alembic upgrade head`
-- [ ] API starts locally (`uvicorn app.main:app --reload`)
+## Release metadata
+- Release version: `vX.Y.Z`
+- Release date: `YYYY-MM-DD`
+- Release manager: `name`
+- Evidence folder: `docs/releases/vX.Y.Z/`
 
-## 2) Automated test validation
-- [ ] `pytest -q`
-- [ ] `pytest -q tests/integration/test_pipeline_end_to_end.py tests/integration/test_replay_chain.py`
-- [ ] `pytest -q tests/unit/test_policy_enforcement.py tests/unit/test_lineage_controls.py`
+## 1) Mandatory quality gates
+
+### 1.1 Validation suite gate (must pass 100%)
+- [ ] `pytest -q tests/integration tests/persistence tests/unit`
+- Gate condition: **all tests pass (100%), no failures, no xfail/xpass regressions**.
+
+### 1.2 Contract/API compatibility gate (must pass 100%)
+- [ ] `pytest -q tests/unit/test_contract_schemas.py tests/unit/test_api_route_coverage.py`
+- Gate condition: **all contract + route coverage checks pass**.
+
+### 1.3 Migration verification gate (must pass 100%)
 - [ ] `pytest -q tests/persistence/test_migrations.py tests/persistence/test_persistence_versioning.py`
+- [ ] Verify Alembic upgrade/downgrade drill in non-prod environment.
+- Gate condition: **no migration failures, no versioning regressions**.
 
-## 3) Workflow smoke validation
-- [ ] Execute one deterministic happy-path pipeline run and verify canonical + semantic outputs.
-- [ ] Execute one ambiguity sample and confirm review task creation.
-- [ ] Execute one unresolved semantic sample and confirm blocked workflow behavior.
+### 1.4 Trust-plane validation gate (must pass 100%)
+- [ ] `pytest -q tests/unit/test_trust_policy_and_lineage_guards.py tests/unit/test_policy_enforcement.py tests/unit/test_lineage_controls.py tests/integration/test_trust_audit_history.py`
+- [ ] Confirm lineage/policy completeness policy is active.
+- Gate condition: **policy checks precede transitions and required lineage artifacts are present**.
 
-## 4) Lineage completeness validation
-- [ ] Verify workflow emits critical events (start, ingest, canonical, semantic, terminal).
-- [ ] Validate `event_prefix`, `workflow_run_id`, and entity (`record_type` + `record_id`) lineage queries.
-- [ ] Export at least one workflow audit bundle and review completeness.
+### 1.5 Critical bug gate (zero unresolved P0/P1 unless explicitly waived)
+- [ ] Review `docs/bug_backlog.md`.
+- [ ] Confirm no open P0/P1 bugs OR document explicit approved waiver in:
+  - `docs/bug_backlog.md` (`Waiver` column), and
+  - `docs/releases/vX.Y.Z/bug-waivers.md`.
+- Gate condition: **release is blocked when any P0/P1 is open without explicit waiver**.
 
-## 5) Operational readiness
-- [ ] Review known limitations/non-goals in `docs/current_release_scope.md`.
-- [ ] Confirm migration rollback drill (`head -> 0001 -> base`) in non-prod environment.
-- [ ] Confirm incident runbooks under `docs/runbooks/` are current.
+### 1.6 Documentation completeness gate
+- [ ] `docs/current_release_scope.md` updated.
+- [ ] `docs/validation_matrix.md` updated with latest evidence.
+- [ ] `docs/trust_plane_validation.md` updated with latest evidence.
+- [ ] Release evidence archive populated in `docs/releases/vX.Y.Z/`.
+- Gate condition: **all release-critical docs are current and traceable**.
 
-## 6) Sign-off
-- [ ] Architecture docs updated for shipped behavior.
-- [ ] Release notes include behavior changes and known gaps.
-- [ ] Final go/no-go approval recorded.
+## 2) Release evidence archive (required)
+Create and store all evidence in a versioned folder:
+
+```text
+docs/releases/vX.Y.Z/
+  validation-summary.md
+  migration-verification.md
+  trust-plane-validation.md
+  bug-waivers.md
+  sign-off.md
+```
+
+## 3) Sign-off (required)
+Release cannot proceed without both approvals.
+
+| Role | Owner | Decision (Approve / Block) | Date | Notes |
+|---|---|---|---|---|
+| Engineering | _required_ | _required_ | _required_ | |
+| Platform Owner | _required_ | _required_ | _required_ | |
+
+## 4) Final go/no-go record
+- [ ] Final decision logged in `docs/releases/vX.Y.Z/sign-off.md`.
+- [ ] If blocked, remediation ticket(s) linked.
+- [ ] If approved, release tag + deployment record linked.
