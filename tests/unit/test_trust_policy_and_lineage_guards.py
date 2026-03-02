@@ -8,6 +8,7 @@ from app.services.canonicalization_service import CanonicalizationService
 from app.services.errors import CanonicalPromotionBlockedError, PolicyCheckFailedError
 from app.services.ingest_service import IngestService
 from app.services.lineage_service import LineageService
+from app.services.pipeline_service import PipelineService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
 
@@ -121,3 +122,43 @@ def test_ingest_emits_required_policy_and_lineage_artifacts() -> None:
     policy_decisions = canonical_event.metadata["transform_metadata"]["policy_decisions"]
     assert policy_decisions
     assert policy_decisions[0]["check_point"] == "canonicalization.promotion"
+
+
+def test_pipeline_semantic_policy_event_precedes_state_transition() -> None:
+    pipeline = PipelineService()
+
+    pipeline.run(
+        json.dumps({"sample_id": "S-1", "subject_id": "P-1", "analyte": "glucose", "value": 1, "unit": "g/l"}).encode(),
+        media_type="application/json",
+        source_metadata={"source": "lab-a"},
+        canonical_id="can-semantic-order",
+        workflow_run_id="wf-semantic-order",
+        batch_id="batch-1",
+    )
+
+    events = pipeline.lineage_service.list_events_for_workflow("wf-semantic-order")
+    event_names = [event.event_name for event in events]
+
+    policy_idx = event_names.index("policy.semantic_resolution.evaluated")
+    state_idx = event_names.index("semantic_assertion.created")
+    assert policy_idx < state_idx
+
+
+def test_ingest_fails_when_canonical_policy_artifact_is_missing() -> None:
+    class MissingPolicyCanonicalizationService(CanonicalizationService):
+        def canonicalize(self, ingest_record, **kwargs):  # type: ignore[override]
+            record = super().canonicalize(ingest_record, **kwargs)
+            record.metadata.pop("policy_decisions", None)
+            return record
+
+    service = IngestService(canonicalization_service=MissingPolicyCanonicalizationService())
+
+    with pytest.raises(PolicyCheckFailedError, match="missing_policy_artifact:canonicalization.promotion"):
+        service.ingest(
+            json.dumps({"sample_id": "S-2", "subject_id": "P-2", "analyte": "glucose", "value": 1, "unit": "g/l"}).encode(),
+            media_type="application/json",
+            source_metadata={"source": "lab-a"},
+            canonical_id="can-missing-policy",
+            workflow_run_id="wf-missing-policy",
+            batch_id="batch-1",
+        )

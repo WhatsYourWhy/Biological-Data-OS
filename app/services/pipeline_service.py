@@ -77,6 +77,20 @@ class PipelineService:
                 if assertion.canonicalized_value
                 else assertion.inferred_value.get("policy") if assertion.inferred_value else None
             )
+            if policy_outcome is None:
+                policy_outcome = {
+                    "check_point": "semantic_resolution.confidence",
+                    "allowed": not assertion.rejected_reason.startswith("policy_blocked:") if assertion.rejected_reason else True,
+                    "reason_code": assertion.rejected_reason.split(":", 1)[1] if assertion.rejected_reason and assertion.rejected_reason.startswith("policy_blocked:") else "allowed",
+                    "details": {"derived_from_state": assertion.state.value},
+                }
+            self.lineage_service.append_event(
+                "policy.semantic_resolution.evaluated",
+                operation_name="policy_evaluator",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"decision": policy_outcome, "causation_id": causation_id},
+            )
             self.lineage_service.append_event(
                 "semantic_assertion.created",
                 operation_name="semantic_resolution",

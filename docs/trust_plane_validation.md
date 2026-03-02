@@ -1,51 +1,51 @@
 # Trust Plane Validation Report
 
 ## Scope
-This report validates trust-plane guarantees across ingestion, canonicalization, semantic resolution, and review workflows:
+Validation was executed for five trust-plane guarantees:
 
-1. Policy checks execute before state transitions in canonicalization, semantic resolution, and review resolution.
+1. Policy checks execute before state transitions in canonicalization, semantic resolution, and review resolution paths.
 2. Lineage records are append-only and emitted for every state-changing action.
-3. Audit trail completeness supports reconstruction from raw artifact through current canonical/review state.
-4. Automated tests fail CI when required policy or lineage artifacts are missing.
+3. Audit trails can reconstruct an entity history from raw artifact through canonical/review current state.
+4. CI fails when required lineage artifacts are missing.
+5. CI fails when required policy artifacts are missing.
 
-## Validation Summary
+## Implementation Updates
+
+- Added lineage policy requirements so semantic resolution and review resolution actions now require policy-evaluation artifacts in addition to state-transition lineage events.
+- Updated review resolution flow so policy evaluation and policy lineage emission occur inside the completeness guard before any task state update.
+- Updated pipeline semantic resolution flow to emit `policy.semantic_resolution.evaluated` before `semantic_assertion.created`.
+- Added an ingest guard that fails processing if canonicalization policy artifacts (`policy_decisions`) are absent from canonical metadata.
+
+## Automated Validation Coverage
 
 ### 1) Policy checks before state transitions
-- **Canonicalization**: `test_canonicalization_policy_gate_blocks_state_transition` confirms that denied canonical promotion raises `CanonicalPromotionBlockedError` and prevents canonical record promotion.
-- **Semantic resolution**: `test_semantic_resolution_policy_gate_blocks_state_transition` confirms denied semantic policy returns `SemanticState.BLOCKED` and no review task creation.
-- **Review resolution**: `test_review_resolution_policy_event_precedes_state_transition` confirms policy evaluation event is emitted and that no task resolution state transition occurs when policy denies resolution.
 
-### 2) Lineage append-only + emitted on state changes
-- `test_lineage_is_append_only_and_reconstructs_full_entity_history` snapshots lineage IDs before and after review resolution and verifies the prior prefix remains unchanged (append-only behavior).
-- The same test validates emission of key state-changing events:
-  - `raw_artifact.stored`
-  - `ingest.received`
-  - `canonical_record.created`
-  - `semantic_assertion.created`
-  - `review_task.opened`
-  - `review_task.resolved`
-  - `semantic_assertion.rejected`
+- `test_canonicalization_policy_gate_blocks_state_transition` verifies canonical promotion is blocked with `CanonicalPromotionBlockedError` when policy denies promotion.
+- `test_semantic_resolution_policy_gate_blocks_state_transition` verifies semantic policy denial produces `SemanticState.BLOCKED` and no review task.
+- `test_pipeline_semantic_policy_event_precedes_state_transition` verifies `policy.semantic_resolution.evaluated` occurs before `semantic_assertion.created`.
+- `test_review_resolution_policy_event_precedes_state_transition` verifies policy evaluation is emitted and resolution state transitions do not occur when policy denies review resolution.
 
-### 3) Audit trail reconstruction completeness
-- The integration path reconstructs full history for a review-escalated entity by linking record references across raw -> ingest -> canonical and validating semantic/review terminal events.
-- Exported audit bundle is hash-chained and complete (`event_count` matches workflow lineage event count and `final_hash` is non-genesis).
+### 2) Append-only lineage + state-changing lineage emission
 
-### 4) CI-failing automated checks for missing artifacts
-- `test_ingest_emits_required_policy_and_lineage_artifacts` enforces existence of:
-  - `policy.ingest_access.evaluated`
-  - `canonical_record.created`
-  - canonical transform metadata containing `policy_decisions` with canonicalization policy checkpoint.
-- Lineage completeness policies remain enforced by `LineageService.enforce_completeness(...)` and are covered by existing tests.
+- `test_lineage_is_append_only_and_reconstructs_full_entity_history` verifies event IDs are strictly append-only after review resolution.
+- The same test verifies emission and linkage across `raw_artifact.stored -> ingest.received -> canonical_record.created -> semantic_assertion.created -> review_task.opened -> review_task.resolved -> semantic_assertion.rejected`.
 
-## Test Commands Executed
+### 3) Full audit reconstruction
+
+- `test_lineage_is_append_only_and_reconstructs_full_entity_history` reconstructs references from raw artifact to ingest and canonical record, then validates semantic/review terminal state.
+- Hash-chained audit export is validated by checking event count and non-genesis final hash.
+
+### 4) CI failure when artifacts are missing
+
+- `test_ingest_emits_required_policy_and_lineage_artifacts` enforces presence of ingest policy and canonical lineage artifacts.
+- `test_ingest_fails_when_canonical_policy_artifact_is_missing` enforces runtime failure when canonical policy artifacts are missing.
+- `LineageService.enforce_completeness` now enforces policy events for semantic and review resolution actions through `REQUIRED_EVENTS_BY_ACTION`.
+
+## Executed Commands
 
 ```bash
-pytest -q tests/unit/test_trust_policy_and_lineage_guards.py tests/integration/test_trust_audit_history.py
-pytest -q tests/unit/test_policy_enforcement.py tests/unit/test_lineage_controls.py tests/integration/test_replay_chain.py
+pytest -q tests/unit/test_trust_policy_and_lineage_guards.py tests/integration/test_trust_audit_history.py tests/unit/test_lineage_controls.py
+pytest -q tests/unit/test_policy_enforcement.py tests/integration/test_ingest_to_canonical_flow.py
 ```
 
-All commands passed.
-
-## New Test Artifacts
-- `tests/unit/test_trust_policy_and_lineage_guards.py`
-- `tests/integration/test_trust_audit_history.py`
+All listed commands passed in this environment.

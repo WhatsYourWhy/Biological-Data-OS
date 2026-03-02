@@ -66,21 +66,21 @@ class ReviewService:
         note: str | None = None,
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
-        policy_decision = self.policy_evaluator.evaluate_review_resolution(actor=actor, decision=decision)
-        if self.lineage_service:
-            self.lineage_service.append_event(
-                "policy.review_resolution.evaluated",
-                operation_name="policy_evaluator",
-                operation_version="1.0.0",
-                workflow_run_id=workflow_run_id,
-                metadata={"task_id": str(task_id), "decision": policy_decision.to_dict()},
-            )
-        if not policy_decision.allowed:
-            raise PolicyCheckFailedError(policy_decision.reason_code.value)
-
         completeness_action = "review.reject_task" if decision == "rejected" else "review.resolve_task"
         ctx = self.lineage_service.enforce_completeness(action=completeness_action) if self.lineage_service else nullcontext()
         with ctx:
+            policy_decision = self.policy_evaluator.evaluate_review_resolution(actor=actor, decision=decision)
+            if self.lineage_service:
+                self.lineage_service.append_event(
+                    "policy.review_resolution.evaluated",
+                    operation_name="policy_evaluator",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"task_id": str(task_id), "decision": policy_decision.to_dict()},
+                )
+            if not policy_decision.allowed:
+                raise PolicyCheckFailedError(policy_decision.reason_code.value)
+
             task = self._tasks[task_id]
             resolved = task.model_copy(update={"status": ReviewStatus.RESOLVED, "resolution_note": note})
             self._tasks[task_id] = resolved
