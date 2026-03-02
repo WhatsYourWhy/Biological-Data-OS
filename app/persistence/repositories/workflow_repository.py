@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.persistence.models import WorkflowRunModel
@@ -17,8 +18,14 @@ class WorkflowRepository:
         metadata: dict | None = None,
         event_version: int = 1,
     ) -> WorkflowRunModel:
+        current_version = (
+            self.session.query(func.max(WorkflowRunModel.run_version))
+            .filter(WorkflowRunModel.workflow_run_id == workflow_run_id)
+            .scalar()
+        )
         workflow_run = WorkflowRunModel(
             workflow_run_id=workflow_run_id,
+            run_version=(current_version or 0) + 1,
             status=status,
             run_metadata=metadata or {},
             event_version=event_version,
@@ -28,12 +35,29 @@ class WorkflowRepository:
         return workflow_run
 
     def get_by_workflow_id(self, workflow_run_id: str) -> WorkflowRunModel | None:
-        return self.session.query(WorkflowRunModel).filter(WorkflowRunModel.workflow_run_id == workflow_run_id).one_or_none()
+        latest_version = (
+            self.session.query(func.max(WorkflowRunModel.run_version))
+            .filter(WorkflowRunModel.workflow_run_id == workflow_run_id)
+            .scalar()
+        )
+        if latest_version is None:
+            return None
+        return (
+            self.session.query(WorkflowRunModel)
+            .filter(
+                WorkflowRunModel.workflow_run_id == workflow_run_id,
+                WorkflowRunModel.run_version == latest_version,
+            )
+            .one_or_none()
+        )
 
     def set_status(self, workflow_run_id: str, status: str) -> WorkflowRunModel | None:
         workflow_run = self.get_by_workflow_id(workflow_run_id)
         if workflow_run is None:
             return None
-        workflow_run.status = status
-        self.session.flush()
-        return workflow_run
+        return self.create_run(
+            workflow_run_id=workflow_run_id,
+            status=status,
+            metadata=workflow_run.run_metadata,
+            event_version=workflow_run.event_version,
+        )

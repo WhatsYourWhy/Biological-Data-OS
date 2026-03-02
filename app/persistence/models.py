@@ -5,7 +5,6 @@ from datetime import datetime
 
 from sqlalchemy import (
     JSON,
-    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -74,9 +73,11 @@ class IngestModel(Base):
 
 class WorkflowRunModel(Base):
     __tablename__ = "workflow_runs"
+    __table_args__ = (UniqueConstraint("workflow_run_id", "run_version", name="uq_workflow_runs_id_version"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
-    workflow_run_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    workflow_run_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    run_version: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(64), default="started", nullable=False)
     run_metadata: Mapped[dict] = mapped_column("metadata", JSONBType, default=dict, nullable=False)
     event_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -92,7 +93,6 @@ class CanonicalRecordModel(Base):
     __tablename__ = "canonical_records"
     __table_args__ = (
         UniqueConstraint("canonical_id", "record_version", name="uq_canonical_records_canonical_id_version"),
-        Index("ix_canonical_records_canonical_id_current", "canonical_id", "is_current"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
@@ -107,7 +107,6 @@ class CanonicalRecordModel(Base):
     rule_version: Mapped[str] = mapped_column(String(64), nullable=False)
     evidence: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
     event_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    is_current: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     ingest: Mapped[IngestModel] = relationship(back_populates="canonical_records")
@@ -116,8 +115,13 @@ class CanonicalRecordModel(Base):
 
 class SemanticAssertionModel(Base):
     __tablename__ = "semantic_assertions"
+    __table_args__ = (
+        UniqueConstraint("assertion_id", "assertion_version", name="uq_semantic_assertions_assertion_id_version"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    assertion_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    assertion_version: Mapped[int] = mapped_column(Integer, nullable=False)
     canonical_record_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("canonical_records.id"), nullable=False, index=True)
     state: Mapped[str] = mapped_column(String(64), nullable=False)
     asserted_value: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
@@ -127,6 +131,7 @@ class SemanticAssertionModel(Base):
     resolver_details: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
     resolver_version: Mapped[str] = mapped_column(String(64), nullable=False)
     rule_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    ontology_version: Mapped[str] = mapped_column(String(64), nullable=False)
     evidence: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
     event_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -159,8 +164,11 @@ class LineageRecordModel(Base):
 
 class ReviewTaskModel(Base):
     __tablename__ = "review_tasks"
+    __table_args__ = (UniqueConstraint("task_id", "task_version", name="uq_review_tasks_task_id_version"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    task_version: Mapped[int] = mapped_column(Integer, nullable=False)
     semantic_assertion_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("semantic_assertions.id"), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(64), nullable=False, default="open")
     priority: Mapped[str] = mapped_column(String(64), nullable=False, default="medium")

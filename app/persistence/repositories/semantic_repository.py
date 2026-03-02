@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import uuid
+
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.persistence.models import SemanticAssertionModel
@@ -21,10 +24,21 @@ class SemanticRepository:
         resolver_details: dict | None = None,
         resolver_version: str,
         rule_version: str,
+        ontology_version: str,
         evidence: dict | None = None,
         event_version: int = 1,
+        assertion_id: str | None = None,
     ) -> SemanticAssertionModel:
+        stable_assertion_id = assertion_id or str(uuid.uuid4())
+        current_version = (
+            self.session.query(func.max(SemanticAssertionModel.assertion_version))
+            .filter(SemanticAssertionModel.assertion_id == stable_assertion_id)
+            .scalar()
+        )
+
         assertion = SemanticAssertionModel(
+            assertion_id=stable_assertion_id,
+            assertion_version=(current_version or 0) + 1,
             canonical_record_id=canonical_record_id,
             state=state,
             asserted_value=asserted_value,
@@ -34,6 +48,7 @@ class SemanticRepository:
             resolver_details=resolver_details or {},
             resolver_version=resolver_version,
             rule_version=rule_version,
+            ontology_version=ontology_version,
             evidence=evidence or {},
             event_version=event_version,
         )
@@ -45,5 +60,6 @@ class SemanticRepository:
         return (
             self.session.query(SemanticAssertionModel)
             .filter(SemanticAssertionModel.canonical_record_id == canonical_record_id)
+            .order_by(SemanticAssertionModel.assertion_id.asc(), SemanticAssertionModel.assertion_version.asc())
             .all()
         )
