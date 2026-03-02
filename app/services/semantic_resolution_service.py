@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import lru_cache
 from typing import Any
 
 from app.domain.canonical import CanonicalRecord
@@ -31,6 +32,10 @@ class SemanticResolutionService:
         self.ranked_mapper = ranked_mapper or (lambda _payload: [])
         self.policy_evaluator = policy_evaluator or PolicyEvaluator()
 
+    @lru_cache(maxsize=512)
+    def _deterministic_candidates(self, analyte: str) -> tuple[str, ...]:
+        return tuple(self.term_index.get(analyte, []))
+
     def _validate_contract(self, assertion: SemanticAssertion) -> None:
         SemanticAssertionContract(
             canonical_record_ref=assertion.canonical_record_ref,
@@ -58,7 +63,7 @@ class SemanticResolutionService:
             return assertion, None
 
         # Deterministic-first path.
-        candidates = self.term_index.get(analyte, [])
+        candidates = self._deterministic_candidates(analyte)
         if len(candidates) == 1:
             assertion = SemanticAssertion(
                 canonical_record_ref=canonical_record.id,

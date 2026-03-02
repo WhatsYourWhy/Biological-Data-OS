@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
@@ -12,6 +13,17 @@ from app.services.ingest_service import IngestEnvelope, IngestService
 from app.services.lineage_service import LineageService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
+
+
+@dataclass(frozen=True)
+class PipelineJob:
+    payload: bytes
+    media_type: str
+    source_metadata: dict[str, Any]
+    canonical_id: str
+    workflow_run_id: str
+    batch_id: str
+    schema_version: str = "v1"
 
 
 @dataclass(frozen=True)
@@ -96,3 +108,28 @@ class PipelineService:
                 semantic_assertion=assertion,
                 review_task=review_task,
             )
+
+    def run_batch(self, jobs: list[PipelineJob], *, max_workers: int = 4) -> list[WorkflowResult]:
+        if not jobs:
+            return []
+
+        worker_count = max(1, min(max_workers, len(jobs)))
+
+        def _execute(indexed_job: tuple[int, PipelineJob]) -> tuple[int, WorkflowResult]:
+            index, job = indexed_job
+            result = self.run(
+                job.payload,
+                media_type=job.media_type,
+                source_metadata=job.source_metadata,
+                canonical_id=job.canonical_id,
+                workflow_run_id=job.workflow_run_id,
+                batch_id=job.batch_id,
+                schema_version=job.schema_version,
+            )
+            return index, result
+
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            indexed_results = list(executor.map(_execute, enumerate(jobs)))
+
+        indexed_results.sort(key=lambda item: item[0])
+        return [result for _, result in indexed_results]

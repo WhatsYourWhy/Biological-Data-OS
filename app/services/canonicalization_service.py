@@ -32,6 +32,7 @@ class CanonicalizationService:
             ]
         )
         self.policy_evaluator = policy_evaluator or PolicyEvaluator()
+        self._transform_fingerprint = self._build_transform_fingerprint()
 
     def canonicalize(
         self,
@@ -42,7 +43,6 @@ class CanonicalizationService:
         input_artifact_hash: str = "unknown",
     ) -> CanonicalRecord:
         result = self.rule_engine.run(ingest_record.normalized_payload)
-        transform_fingerprint = self._build_transform_fingerprint()
         policy_decision = self.policy_evaluator.evaluate_canonical_promotion(
             canonical_payload=result.payload,
             confidence=1.0,
@@ -62,7 +62,7 @@ class CanonicalizationService:
                 "schema_version": ingest_record.schema_version,
                 "input_artifact_hash": input_artifact_hash,
                 "transform_function_id": "canonicalization.rule_engine.run",
-                "transform_version": transform_fingerprint,
+                "transform_version": self._transform_fingerprint,
                 "policy_decisions": [policy_decision.to_dict()],
                 "runtime_context": self._runtime_context(),
                 "rule_execution": [entry.__dict__ for entry in result.executed_rules],

@@ -39,6 +39,7 @@ class RawStoreService:
         self.storage = storage or InMemoryObjectStorage()
         self.key_prefix = key_prefix
         self._artifacts: dict[UUID, RawArtifact] = {}
+        self._artifact_ids_by_hash: dict[str, UUID] = {}
 
     def store_raw_bytes(
         self,
@@ -49,6 +50,12 @@ class RawStoreService:
     ) -> RawArtifact:
         source_metadata = dict(source_metadata or {})
         content_hash = hashlib.sha256(payload).hexdigest()
+        existing_artifact_id = self._artifact_ids_by_hash.get(content_hash)
+        if existing_artifact_id is not None:
+            existing_artifact = self._artifacts[existing_artifact_id]
+            if existing_artifact.media_type == media_type:
+                return existing_artifact
+
         artifact = RawArtifact(
             object_key=f"{self.key_prefix}/{content_hash}",
             content_hash=content_hash,
@@ -61,6 +68,7 @@ class RawStoreService:
             metadata={"content_hash": content_hash, "media_type": media_type, **source_metadata},
         )
         self._artifacts[artifact.id] = artifact
+        self._artifact_ids_by_hash[content_hash] = artifact.id
         return artifact
 
     def get_artifact(self, artifact_id: UUID) -> RawArtifact:

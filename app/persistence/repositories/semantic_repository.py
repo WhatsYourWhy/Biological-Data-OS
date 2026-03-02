@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.persistence.models import SemanticAssertionModel
@@ -31,15 +30,17 @@ class SemanticRepository:
         assertion_id: str | None = None,
     ) -> SemanticAssertionModel:
         stable_assertion_id = assertion_id or str(uuid.uuid4())
-        current_version = (
-            self.session.query(func.max(SemanticAssertionModel.assertion_version))
+        latest_assertion = (
+            self.session.query(SemanticAssertionModel.assertion_version)
             .filter(SemanticAssertionModel.assertion_id == stable_assertion_id)
-            .scalar()
+            .order_by(SemanticAssertionModel.assertion_version.desc())
+            .limit(1)
+            .one_or_none()
         )
 
         assertion = SemanticAssertionModel(
             assertion_id=stable_assertion_id,
-            assertion_version=(current_version or 0) + 1,
+            assertion_version=((latest_assertion[0] if latest_assertion else 0) + 1),
             canonical_record_id=canonical_record_id,
             state=state,
             asserted_value=asserted_value,

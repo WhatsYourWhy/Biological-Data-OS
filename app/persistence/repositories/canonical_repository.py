@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.persistence.models import CanonicalRecordModel
@@ -25,12 +24,14 @@ class CanonicalRepository:
         policy_outcomes: list[dict] | None = None,
         event_version: int = 1,
     ) -> CanonicalRecordModel:
-        current_version = (
-            self.session.query(func.max(CanonicalRecordModel.record_version))
+        latest_record = (
+            self.session.query(CanonicalRecordModel.record_version)
             .filter(CanonicalRecordModel.canonical_id == canonical_id)
-            .scalar()
+            .order_by(CanonicalRecordModel.record_version.desc())
+            .limit(1)
+            .one_or_none()
         )
-        next_version = (current_version or 0) + 1
+        next_version = ((latest_record[0] if latest_record else 0) + 1)
 
         record = CanonicalRecordModel(
             canonical_id=canonical_id,
@@ -50,19 +51,11 @@ class CanonicalRepository:
         return record
 
     def get_current(self, canonical_id: str) -> CanonicalRecordModel | None:
-        latest_version = (
-            self.session.query(func.max(CanonicalRecordModel.record_version))
-            .filter(CanonicalRecordModel.canonical_id == canonical_id)
-            .scalar()
-        )
-        if latest_version is None:
-            return None
         return (
             self.session.query(CanonicalRecordModel)
-            .filter(
-                CanonicalRecordModel.canonical_id == canonical_id,
-                CanonicalRecordModel.record_version == latest_version,
-            )
+            .filter(CanonicalRecordModel.canonical_id == canonical_id)
+            .order_by(CanonicalRecordModel.record_version.desc())
+            .limit(1)
             .one_or_none()
         )
 
