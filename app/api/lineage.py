@@ -1,32 +1,5 @@
-from fastapi import APIRouter, HTTPException, Query
+"""Compatibility wrapper for lineage handlers."""
 
-from app.services.runtime import lineage_service
+from app.api.routes.lineage import export_workflow_audit, list_lineage_events
 
-router = APIRouter()
-
-
-@router.get("/")
-def list_lineage_events(
-    event_prefix: str | None = Query(default=None),
-    workflow_run_id: str | None = Query(default=None),
-    record_type: str | None = Query(default=None),
-    record_id: str | None = Query(default=None),
-) -> dict[str, list[dict[str, object]]]:
-    if workflow_run_id:
-        events = lineage_service.list_events_for_workflow(workflow_run_id)
-    elif record_type and record_id:
-        events = lineage_service.list_events_for_entity(record_type=record_type, record_id=record_id)
-    elif record_type or record_id:
-        raise HTTPException(status_code=400, detail="record_type_and_record_id_required_together")
-    else:
-        events = lineage_service.list_events(event_prefix=event_prefix)
-
-    if event_prefix and (workflow_run_id or (record_type and record_id)):
-        events = [event for event in events if event.event_name.startswith(event_prefix)]
-
-    return {"events": [event.model_dump(mode="json") for event in events]}
-
-
-@router.get("/audit-export/{workflow_run_id}")
-def export_workflow_audit(workflow_run_id: str) -> dict[str, object]:
-    return lineage_service.export_audit_bundle(workflow_run_id=workflow_run_id)
+__all__ = ["list_lineage_events", "export_workflow_audit"]
