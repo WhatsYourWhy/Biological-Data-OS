@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,41 +56,43 @@ class PipelineService:
             schema_version=schema_version,
         )
 
-        assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
-        causation_id = f"wf:{workflow_run_id}:semantic"
-        policy_outcome = (
-            assertion.canonicalized_value.get("policy")
-            if assertion.canonicalized_value
-            else assertion.inferred_value.get("policy") if assertion.inferred_value else None
-        )
-        self.lineage_service.append_event(
-            "semantic_assertion.created",
-            operation_name="semantic_resolution",
-            operation_version="1.0.0",
-            workflow_run_id=workflow_run_id,
-            metadata={"state": assertion.state.value, "policy": policy_outcome, "causation_id": causation_id},
-        )
-
-        if assertion.state == SemanticState.REJECTED and review_task is not None:
-            review_task = self.review_service.open_task(
-                semantic_assertion_ref=assertion.id,
-                reason=review_task.reason,
-                priority=review_task.priority,
-                workflow_run_id=workflow_run_id,
+        ctx = self.lineage_service.enforce_completeness(action="pipeline.semantic_resolution") if self.lineage_service else nullcontext()
+        with ctx:
+            assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
+            causation_id = f"wf:{workflow_run_id}:semantic"
+            policy_outcome = (
+                assertion.canonicalized_value.get("policy")
+                if assertion.canonicalized_value
+                else assertion.inferred_value.get("policy") if assertion.inferred_value else None
             )
-
-        if assertion.state == SemanticState.BLOCKED:
             self.lineage_service.append_event(
-                "semantic_assertion.blocked",
-                operation_name="pipeline_service",
+                "semantic_assertion.created",
+                operation_name="semantic_resolution",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"reason": assertion.rejected_reason, "causation_id": causation_id},
+                metadata={"state": assertion.state.value, "policy": policy_outcome, "causation_id": causation_id},
             )
-            raise UnresolvedSemanticMappingError(assertion.rejected_reason or "unresolved mapping")
 
-        return WorkflowResult(
-            ingest_envelope=envelope,
-            semantic_assertion=assertion,
-            review_task=review_task,
-        )
+            if assertion.state == SemanticState.REJECTED and review_task is not None:
+                review_task = self.review_service.open_task(
+                    semantic_assertion_ref=assertion.id,
+                    reason=review_task.reason,
+                    priority=review_task.priority,
+                    workflow_run_id=workflow_run_id,
+                )
+
+            if assertion.state == SemanticState.BLOCKED:
+                self.lineage_service.append_event(
+                    "workflow_run.blocked",
+                    operation_name="pipeline_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"reason": assertion.rejected_reason, "causation_id": causation_id},
+                )
+                raise UnresolvedSemanticMappingError(assertion.rejected_reason or "unresolved mapping")
+
+            return WorkflowResult(
+                ingest_envelope=envelope,
+                semantic_assertion=assertion,
+                review_task=review_task,
+            )

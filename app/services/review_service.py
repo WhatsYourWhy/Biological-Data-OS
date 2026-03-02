@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from uuid import UUID
 
 from app.domain.enums import ReviewPriority, ReviewStatus
-from app.policy import PolicyEvaluator
 from app.domain.review import ReviewTask
+from app.policy import PolicyEvaluator
 from app.services.contracts import ReviewTaskContract
 from app.services.errors import PolicyCheckFailedError
 from app.services.lineage_service import LineageService
@@ -36,23 +37,25 @@ class ReviewService:
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
         ReviewTaskContract(semantic_assertion_ref=semantic_assertion_ref, reason=reason, priority=priority)
-        task = ReviewTask(
-            semantic_assertion_ref=semantic_assertion_ref,
-            reason=reason,
-            priority=priority,
-            assignee=assignee,
-            status=ReviewStatus.OPEN,
-        )
-        self._tasks[task.id] = task
-        if self.lineage_service:
-            self.lineage_service.append_event(
-                "review_task.opened",
-                operation_name="review_service",
-                operation_version="1.0.0",
-                workflow_run_id=workflow_run_id,
-                metadata={"reason": reason, "priority": priority.value},
+        ctx = self.lineage_service.enforce_completeness(action="review.open_task") if self.lineage_service else nullcontext()
+        with ctx:
+            task = ReviewTask(
+                semantic_assertion_ref=semantic_assertion_ref,
+                reason=reason,
+                priority=priority,
+                assignee=assignee,
+                status=ReviewStatus.OPEN,
             )
-        return task
+            self._tasks[task.id] = task
+            if self.lineage_service:
+                self.lineage_service.append_event(
+                    "review_task.opened",
+                    operation_name="review_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"reason": reason, "priority": priority.value},
+                )
+            return task
 
     def resolve_task(
         self,
@@ -75,28 +78,30 @@ class ReviewService:
         if not policy_decision.allowed:
             raise PolicyCheckFailedError(policy_decision.reason_code.value)
 
-        task = self._tasks[task_id]
-        resolved = task.model_copy(
-            update={"status": ReviewStatus.RESOLVED, "resolution_note": note}
-        )
-        self._tasks[task_id] = resolved
-        self._decisions[task_id] = ReviewDecision(task_id=task_id, decision=decision, actor=actor, note=note)
-        if self.lineage_service:
-            self.lineage_service.append_event(
-                "review_task.resolved",
-                operation_name="review_service",
-                operation_version="1.0.0",
-                workflow_run_id=workflow_run_id,
-                metadata={"decision": decision, "actor": actor},
-            )
-            self.lineage_service.append_event(
-                f"semantic_assertion.{decision}",
-                operation_name="review_service",
-                operation_version="1.0.0",
-                workflow_run_id=workflow_run_id,
-                metadata={"task_id": str(task_id), "decision": decision},
-            )
-        return resolved
+        completeness_action = "review.reject_task" if decision == "rejected" else "review.resolve_task"
+        ctx = self.lineage_service.enforce_completeness(action=completeness_action) if self.lineage_service else nullcontext()
+        with ctx:
+            task = self._tasks[task_id]
+            resolved = task.model_copy(update={"status": ReviewStatus.RESOLVED, "resolution_note": note})
+            self._tasks[task_id] = resolved
+            self._decisions[task_id] = ReviewDecision(task_id=task_id, decision=decision, actor=actor, note=note)
+            if self.lineage_service:
+                self.lineage_service.append_event(
+                    "review_task.resolved",
+                    operation_name="review_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"decision": decision, "actor": actor},
+                )
+                semantic_event = "semantic_assertion.reprocessed" if decision == "reprocess" else f"semantic_assertion.{decision}"
+                self.lineage_service.append_event(
+                    semantic_event,
+                    operation_name="review_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"task_id": str(task_id), "decision": decision},
+                )
+            return resolved
 
     def list_tasks(self, *, status: ReviewStatus | None = None) -> list[ReviewTask]:
         tasks = list(self._tasks.values())

@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+CRITICAL_LINEAGE_EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        "canonical_record.created",
+        "semantic_assertion.created",
+        "semantic_assertion.rejected",
+        "semantic_assertion.resolved",
+        "semantic_assertion.reprocessed",
+        "review_task.opened",
+        "review_task.resolved",
+        "workflow_run.started",
+        "workflow_run.completed",
+        "workflow_run.failed",
+        "workflow_run.blocked",
+    }
+)
+
+
+REQUIRED_EVENTS_BY_ACTION: dict[str, frozenset[str]] = {
+    "ingest": frozenset({"workflow_run.started", "canonical_record.created", "workflow_run.completed"}),
+    "pipeline.semantic_resolution": frozenset({"semantic_assertion.created"}),
+    "pipeline.blocked": frozenset({"workflow_run.blocked"}),
+    "review.open_task": frozenset({"review_task.opened"}),
+    "review.resolve_task": frozenset({"review_task.resolved", "semantic_assertion.resolved"}),
+    "review.reject_task": frozenset({"review_task.resolved", "semantic_assertion.rejected"}),
+    "replay.reprocess": frozenset({"semantic_assertion.reprocessed"}),
+}
+
+
+def validate_required_events(action: str, observed_events: Iterable[str]) -> list[str]:
+    required = REQUIRED_EVENTS_BY_ACTION.get(action, frozenset())
+    seen = set(observed_events)
+    return sorted(required - seen)

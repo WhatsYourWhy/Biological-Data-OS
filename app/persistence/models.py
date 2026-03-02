@@ -15,6 +15,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -183,3 +184,13 @@ class ReviewTaskModel(Base):
     )
 
     semantic_assertion: Mapped[SemanticAssertionModel] = relationship(back_populates="review_tasks")
+
+
+@event.listens_for(LineageRecordModel, "before_update")
+def _prevent_lineage_update(mapper, connection, target) -> None:  # noqa: ANN001
+    raise ValueError("lineage_records_are_append_only")
+
+
+@event.listens_for(LineageRecordModel, "before_delete")
+def _prevent_lineage_delete(mapper, connection, target) -> None:  # noqa: ANN001
+    raise ValueError("lineage_records_are_append_only")
