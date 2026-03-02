@@ -4,6 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.persistence.models import LineageRecordModel
+from app.services.errors import AppendOnlyViolationError
 
 
 class LineageRepository:
@@ -49,3 +50,9 @@ class LineageRepository:
             .order_by(LineageRecordModel.sequence_number.asc())
             .all()
         )
+
+    def update_event(self, *_args, **_kwargs) -> None:
+        raise AppendOnlyViolationError("lineage_repository_is_append_only")
+
+    def delete_event(self, *_args, **_kwargs) -> None:
+        raise AppendOnlyViolationError("lineage_repository_is_append_only")

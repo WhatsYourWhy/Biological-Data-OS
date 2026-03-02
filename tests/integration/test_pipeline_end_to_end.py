@@ -98,7 +98,7 @@ def test_pipeline_hard_fail_unresolved_semantic_mapping() -> None:
             batch_id="batch-3",
         )
 
-    blocked_events = pipeline.lineage_service.list_events(event_prefix="semantic_assertion.blocked")
+    blocked_events = pipeline.lineage_service.list_events(event_prefix="workflow_run.blocked")
     assert blocked_events
     assert blocked_events[0].workflow_run_id == "wf-blocked"
     assert blocked_events[0].metadata["reason"] == "unresolved_semantic_mapping:unknown-marker"

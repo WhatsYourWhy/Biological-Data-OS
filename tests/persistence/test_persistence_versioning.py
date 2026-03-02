@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy import create_engine
+import pytest
 from sqlalchemy.orm import Session
 
 from app.db import Base
@@ -182,3 +183,28 @@ def test_semantic_and_review_repositories_support_append_only_versions() -> None
     assert task_v1.task_version == 1
     assert task_v2.task_version == 2
     assert task_v1.id != task_v2.id
+
+
+def test_lineage_repository_rejects_mutation_operations() -> None:
+    session = build_session()
+    workflow_repository = WorkflowRepository(session)
+    lineage_repository = LineageRepository(session)
+
+    workflow_run = workflow_repository.create_run(workflow_run_id="wf-immutable")
+    record = lineage_repository.append_event(
+        workflow_run_id=workflow_run.id,
+        event_name="workflow_run.started",
+        operation_name="ingest",
+        operation_version="1.0.0",
+    )
+
+    with pytest.raises(Exception):
+        record.event_name = "workflow_run.completed"
+        session.flush()
+
+    with pytest.raises(Exception):
+        lineage_repository.update_event(record.id, event_name="x")
+
+    with pytest.raises(Exception):
+        lineage_repository.delete_event(record.id)
+
