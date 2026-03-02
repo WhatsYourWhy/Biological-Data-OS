@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from time import perf_counter
+from typing import Protocol
+
+from sqlalchemy import Select, and_, func, select
+from sqlalchemy.orm import Session
+
+from app.persistence.models import CanonicalRecordModel, LineageRecordModel, SemanticAssertionModel, WorkflowRunModel
+
+
+@dataclass(frozen=True)
+class RetrievalUseCase:
+    name: str
+    operational_value_rank: int
+    justification: str
+
+
+RETRIEVAL_USE_CASES: tuple[RetrievalUseCase, ...] = (
+    RetrievalUseCase(
+        name="record_lookup",
+        operational_value_rank=1,
+        justification="Fast canonical-id retrieval is the highest-frequency workflow for downstream services.",
+    ),
+    RetrievalUseCase(
+        name="cohort_filtering",
+        operational_value_rank=2,
+        justification="Relational cohort filtering unlocks analytics/ops use without extra infra complexity.",
+    ),
+    RetrievalUseCase(
+        name="lineage_traversal",
+        operational_value_rank=3,
+        justification="Lineage traversal is critical for auditability, but lower request volume than lookups.",
+    ),
+    RetrievalUseCase(
+        name="semantic_search",
+        operational_value_rank=4,
+        justification="Vector search adds infrastructure overhead and should be introduced only for proven recall gaps.",
+    ),
+)
+
+
+class VectorRetrievalBackend(Protocol):
+    def semantic_search(self, *, query_text: str, limit: int) -> list[str]: ...
+
+
+class GraphRetrievalBackend(Protocol):
+    def traverse(self, *, canonical_id: str, depth: int) -> list[dict]: ...
+
+
+@dataclass
+class RetrievalQualityEvent:
+    retrieval_type: str
+    latency_ms: float
+    hit_count: int
+    hit_quality: float
+    stale_index_detected: bool
+
+
+@dataclass
+class RetrievalResult:
+    records: list[dict]
+    quality_event: RetrievalQualityEvent
+
+
+class RetrievalObservability:
+    def __init__(self) -> None:
+        self._events: list[RetrievalQualityEvent] = []
+
+    def record(self, event: RetrievalQualityEvent) -> None:
+        self._events.append(event)
+
+    def list_events(self) -> list[RetrievalQualityEvent]:
+        return list(self._events)
+
+
+class RetrievalService:
+    def __init__(
+        self,
+        session: Session,
+        *,
+        observability: RetrievalObservability | None = None,
+        vector_backend: VectorRetrievalBackend | None = None,
+        graph_backend: GraphRetrievalBackend | None = None,
+        max_index_staleness: timedelta = timedelta(minutes=30),
+    ) -> None:
+        self.session = session
+        self.observability = observability or RetrievalObservability()
+        self.vector_backend = vector_backend
+        self.graph_backend = graph_backend
+        self.max_index_staleness = max_index_staleness
+
+    def lookup_record(self, *, canonical_id: str, actor_role: str = "reader") -> RetrievalResult:
+        started = perf_counter()
+        query = (
+            select(CanonicalRecordModel)
+            .where(CanonicalRecordModel.canonical_id == canonical_id)
+            .order_by(CanonicalRecordModel.record_version.desc())
+            .limit(1)
+        )
+        rows = self.session.execute(query).scalars().all()
+        records = [self._serialize_canonical(row, actor_role=actor_role) for row in rows]
+        return self._finalize("record_lookup", started, records)
+
+    def filter_cohort(
+        self,
+        *,
+        state: str | None = None,
+        analyte: str | None = None,
+        limit: int = 100,
+        actor_role: str = "reader",
+    ) -> RetrievalResult:
+        started = perf_counter()
+        stmt: Select = (
+            select(CanonicalRecordModel, SemanticAssertionModel)
+            .join(SemanticAssertionModel, SemanticAssertionModel.canonical_record_id == CanonicalRecordModel.id)
+            .order_by(CanonicalRecordModel.created_at.desc())
+            .limit(limit)
+        )
+        predicates = []
+        if state:
+            predicates.append(SemanticAssertionModel.state == state)
+        if analyte:
+            predicates.append(func.lower(CanonicalRecordModel.canonical_payload["analyte"].as_string()) == analyte.lower())
+        if predicates:
+            stmt = stmt.where(and_(*predicates))
+
+        rows = self.session.execute(stmt).all()
+        records = [self._serialize_join(canonical=row[0], assertion=row[1], actor_role=actor_role) for row in rows]
+        return self._finalize("cohort_filtering", started, records)
+
+    def traverse_lineage(self, *, workflow_run_id: str, event_prefix: str | None = None) -> RetrievalResult:
+        started = perf_counter()
+        stmt: Select = (
+            select(LineageRecordModel)
+            .join(WorkflowRunModel, WorkflowRunModel.id == LineageRecordModel.workflow_run_id)
+            .where(WorkflowRunModel.workflow_run_id == workflow_run_id)
+            .order_by(LineageRecordModel.sequence_number.asc())
+        )
+        if event_prefix:
+            stmt = stmt.where(LineageRecordModel.event_name.like(f"{event_prefix}%"))
+        rows = self.session.execute(stmt).scalars().all()
+        records = [
+            {
+                "event_name": row.event_name,
+                "sequence_number": row.sequence_number,
+                "operation_name": row.operation_name,
+                "metadata": row.event_metadata,
+            }
+            for row in rows
+        ]
+        return self._finalize("lineage_traversal", started, records)
+
+    def semantic_search(self, *, query_text: str, limit: int = 10) -> RetrievalResult:
+        started = perf_counter()
+        if self.vector_backend is None:
+            records = [
+                {
+                    "status": "not_enabled",
+                    "reason": "semantic_search_requires_vector_backend",
+                    "query_text": query_text,
+                }
+            ]
+            return self._finalize("semantic_search", started, records)
+
+        canonical_ids = self.vector_backend.semantic_search(query_text=query_text, limit=limit)
+        stmt = (
+            select(CanonicalRecordModel)
+            .where(CanonicalRecordModel.canonical_id.in_(canonical_ids))
+            .order_by(CanonicalRecordModel.created_at.desc())
+        )
+        rows = self.session.execute(stmt).scalars().all()
+        records = [self._serialize_canonical(row, actor_role="reader") for row in rows]
+        return self._finalize("semantic_search", started, records, candidate_count=max(1, len(canonical_ids)))
+
+    def _serialize_canonical(self, row: CanonicalRecordModel, *, actor_role: str) -> dict:
+        policy_outcomes = row.evidence.get("policy_outcomes", [])
+        if self._is_denied(policy_outcomes=policy_outcomes, actor_role=actor_role):
+            return {
+                "canonical_id": row.canonical_id,
+                "record_version": row.record_version,
+                "access": "denied",
+                "policy_outcomes": policy_outcomes,
+            }
+        return {
+            "canonical_id": row.canonical_id,
+            "record_version": row.record_version,
+            "payload": row.canonical_payload,
+            "provenance": {
+                "resolver_version": row.resolver_version,
+                "rule_version": row.rule_version,
+            },
+            "policy_outcomes": policy_outcomes,
+        }
+
+    def _serialize_join(self, *, canonical: CanonicalRecordModel, assertion: SemanticAssertionModel, actor_role: str) -> dict:
+        canonical_result = self._serialize_canonical(canonical, actor_role=actor_role)
+        if canonical_result.get("access") == "denied":
+            return canonical_result
+        canonical_result["semantic"] = {
+            "assertion_id": assertion.assertion_id,
+            "state": assertion.state,
+            "asserted_value": assertion.asserted_value,
+            "canonicalized_value": assertion.canonicalized_value,
+            "inferred_value": assertion.inferred_value,
+        }
+        return canonical_result
+
+    def _is_denied(self, *, policy_outcomes: list[dict], actor_role: str) -> bool:
+        return any((not outcome.get("allowed", True)) and outcome.get("actor") == actor_role for outcome in policy_outcomes)
+
+    def _is_index_stale(self) -> bool:
+        latest_update = self.session.execute(select(func.max(SemanticAssertionModel.updated_at))).scalar_one_or_none()
+        if latest_update is None:
+            return False
+        return datetime.now(UTC) - latest_update.replace(tzinfo=UTC) > self.max_index_staleness
+
+    def _finalize(
+        self,
+        retrieval_type: str,
+        started: float,
+        records: list[dict],
+        *,
+        candidate_count: int | None = None,
+    ) -> RetrievalResult:
+        latency_ms = (perf_counter() - started) * 1000
+        quality = (len(records) / max(1, candidate_count if candidate_count is not None else len(records))) if records else 0.0
+        event = RetrievalQualityEvent(
+            retrieval_type=retrieval_type,
+            latency_ms=latency_ms,
+            hit_count=len(records),
+            hit_quality=quality,
+            stale_index_detected=self._is_index_stale(),
+        )
+        self.observability.record(event)
+        return RetrievalResult(records=records, quality_event=event)
