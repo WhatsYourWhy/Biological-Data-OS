@@ -15,6 +15,7 @@ class SemanticState(StrEnum):
     CANONICALIZED = "canonicalized"
     INFERRED = "inferred"
     REJECTED = "rejected"
+    BLOCKED = "blocked"
 
 
 class ReviewStatus(StrEnum):
@@ -22,6 +23,7 @@ class ReviewStatus(StrEnum):
     IN_PROGRESS = "in_progress"
     RESOLVED = "resolved"
     REJECTED = "rejected"
+    BLOCKED = "blocked"
 
 
 class ReviewPriority(StrEnum):

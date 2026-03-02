@@ -27,6 +27,6 @@ class SemanticAssertion(TimestampedModel):
             raise ValueError("canonicalized_value is required when state=canonicalized")
         if self.state == SemanticState.INFERRED and self.inferred_value is None:
             raise ValueError("inferred_value is required when state=inferred")
-        if self.state == SemanticState.REJECTED and not self.rejected_reason:
-            raise ValueError("rejected_reason is required when state=rejected")
+        if self.state in {SemanticState.REJECTED, SemanticState.BLOCKED} and not self.rejected_reason:
+            raise ValueError("rejected_reason is required when state=rejected/blocked")
         return self
