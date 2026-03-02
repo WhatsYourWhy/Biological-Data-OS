@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import platform
+import sys
 from typing import Any
 from uuid import UUID
 
@@ -32,8 +36,10 @@ class CanonicalizationService:
         *,
         canonical_id: str,
         workflow_run_id: str,
+        input_artifact_hash: str,
     ) -> CanonicalRecord:
         result = self.rule_engine.run(ingest_record.normalized_payload)
+        transform_fingerprint = self._build_transform_fingerprint()
 
         return CanonicalRecord(
             canonical_id=canonical_id,
@@ -44,9 +50,28 @@ class CanonicalizationService:
             workflow_run_id=workflow_run_id,
             metadata={
                 "schema_version": ingest_record.schema_version,
+                "input_artifact_hash": input_artifact_hash,
+                "transform_function_id": "canonicalization.rule_engine.run",
+                "transform_version": transform_fingerprint,
+                "runtime_context": self._runtime_context(),
                 "rule_execution": [entry.__dict__ for entry in result.executed_rules],
             },
         )
+
+    def _build_transform_fingerprint(self) -> str:
+        payload = [
+            {"name": rule.name, "version": rule.version}
+            for rule in self.rule_engine.rules
+        ]
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    @staticmethod
+    def _runtime_context() -> dict[str, str]:
+        return {
+            "python_version": sys.version.split()[0],
+            "platform": platform.platform(),
+        }
 
     @staticmethod
     def ingest_from_payload(

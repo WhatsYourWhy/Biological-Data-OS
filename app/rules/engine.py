@@ -38,3 +38,7 @@ class RuleEngine:
             current = rule.transform(current)
             executed.append(RuleExecutionEntry(name=rule.name, version=rule.version))
         return RuleExecutionResult(payload=current, executed_rules=executed)
+
+    @property
+    def rules(self) -> list[RuleSpec]:
+        return list(self._rules)

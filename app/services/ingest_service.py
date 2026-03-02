@@ -13,6 +13,7 @@ from app.services.canonicalization_service import CanonicalizationService
 from app.services.contracts import CanonicalRecordContract, IngestEnvelopeContract
 from app.services.errors import ChecksumMismatchError, ParserFailureError, SchemaUnknownError
 from app.services.lineage_service import LineageService
+from app.services.replay_service import ReplayVerificationService
 from app.services.raw_store import RawArtifact, RawStoreService
 
 
@@ -36,6 +37,11 @@ class IngestService:
         self.canonicalization_service = canonicalization_service or CanonicalizationService()
         self.lineage_service = lineage_service or LineageService()
         self.parser = parser or self._default_parser
+        self.replay_service = ReplayVerificationService(
+            raw_store=self.raw_store,
+            canonicalization_service=self.canonicalization_service,
+            parser=self.parser,
+        )
 
     def ingest(
         self,
@@ -133,6 +139,7 @@ class IngestService:
             ingest_record,
             canonical_id=canonical_id,
             workflow_run_id=workflow_run_id,
+            input_artifact_hash=artifact.content_hash,
         )
         CanonicalRecordContract(
             canonical_id=canonical_record.canonical_id,
@@ -148,6 +155,28 @@ class IngestService:
             input_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
             output_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
         )
+
+        replay_result = self.replay_service.verify(
+            canonical_record=canonical_record,
+            ingest_record=ingest_record,
+            media_type=media_type,
+        )
+        canonical_record.metadata["replay_verification"] = {
+            "matched": replay_result.matched,
+            "expected_hash": replay_result.expected_hash,
+            "replay_hash": replay_result.replay_hash,
+            "drift_reason": replay_result.drift_reason,
+        }
+        self.lineage_service.append_event(
+            "canonical_record.replay_verified",
+            operation_name="replay_verification",
+            operation_version="1.0.0",
+            workflow_run_id=workflow_run_id,
+            metadata=canonical_record.metadata["replay_verification"],
+            input_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
+            output_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
+        )
+
         self.lineage_service.append_event(
             "workflow_run.completed",
             operation_name="ingest_service",
