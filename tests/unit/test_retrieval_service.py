@@ -187,6 +187,41 @@ def test_traverse_lineage_returns_ordered_events() -> None:
     assert [record["sequence_number"] for record in result.records] == [1, 2]
 
 
+def test_traverse_lineage_scopes_to_latest_workflow_run_version() -> None:
+    session = build_session()
+    workflow_repository = WorkflowRepository(session)
+    lineage_repository = LineageRepository(session)
+
+    first_run = workflow_repository.create_run(workflow_run_id="wf-retrieval")
+    lineage_repository.append_event(
+        workflow_run_id=first_run.id,
+        event_name="workflow_run.started",
+        operation_name="pipeline",
+        operation_version="1.0.0",
+    )
+    lineage_repository.append_event(
+        workflow_run_id=first_run.id,
+        event_name="workflow_run.completed",
+        operation_name="pipeline",
+        operation_version="1.0.0",
+    )
+    second_run = workflow_repository.set_status("wf-retrieval", "started")
+    assert second_run is not None
+    lineage_repository.append_event(
+        workflow_run_id=second_run.id,
+        event_name="workflow_run.restarted",
+        operation_name="pipeline",
+        operation_version="1.0.1",
+    )
+    session.commit()
+
+    service = RetrievalService(session)
+    result = service.traverse_lineage(workflow_run_id="wf-retrieval")
+
+    assert [record["sequence_number"] for record in result.records] == [1]
+    assert [record["event_name"] for record in result.records] == ["workflow_run.restarted"]
+
+
 def test_observability_captures_latency_hit_quality_and_stale_index() -> None:
     session = build_session()
     seed_data(session)

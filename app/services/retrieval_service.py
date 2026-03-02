@@ -165,10 +165,18 @@ class RetrievalService:
 
     def traverse_lineage(self, *, workflow_run_id: str, event_prefix: str | None = None) -> RetrievalResult:
         started = perf_counter()
+        latest_run_version = (
+            select(func.max(WorkflowRunModel.run_version))
+            .where(WorkflowRunModel.workflow_run_id == workflow_run_id)
+            .scalar_subquery()
+        )
         stmt: Select = (
             select(LineageRecordModel)
             .join(WorkflowRunModel, WorkflowRunModel.id == LineageRecordModel.workflow_run_id)
-            .where(WorkflowRunModel.workflow_run_id == workflow_run_id)
+            .where(
+                WorkflowRunModel.workflow_run_id == workflow_run_id,
+                WorkflowRunModel.run_version == latest_run_version,
+            )
             .order_by(LineageRecordModel.sequence_number.asc())
         )
         if event_prefix:
