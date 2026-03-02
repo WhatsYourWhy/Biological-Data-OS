@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from app.domain.enums import ReviewPriority, ReviewStatus
+from app.domain.review import ReviewTask
+from app.services.lineage_service import LineageService
+
+
+@dataclass(frozen=True)
+class ReviewDecision:
+    task_id: UUID
+    decision: str
+    actor: str
+    note: str | None
+
+
+class ReviewService:
+    def __init__(self, lineage_service: LineageService | None = None) -> None:
+        self.lineage_service = lineage_service
+        self._tasks: dict[UUID, ReviewTask] = {}
+        self._decisions: dict[UUID, ReviewDecision] = {}
+
+    def open_task(
+        self,
+        *,
+        semantic_assertion_ref: UUID,
+        reason: str,
+        priority: ReviewPriority = ReviewPriority.MEDIUM,
+        assignee: str | None = None,
+        workflow_run_id: str = "manual",
+    ) -> ReviewTask:
+        task = ReviewTask(
+            semantic_assertion_ref=semantic_assertion_ref,
+            reason=reason,
+            priority=priority,
+            assignee=assignee,
+            status=ReviewStatus.OPEN,
+        )
+        self._tasks[task.id] = task
+        if self.lineage_service:
+            self.lineage_service.append_event(
+                "review_task.opened",
+                operation_name="review_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"reason": reason, "priority": priority.value},
+            )
+        return task
+
+    def resolve_task(
+        self,
+        task_id: UUID,
+        *,
+        actor: str,
+        decision: str,
+        note: str | None = None,
+        workflow_run_id: str = "manual",
+    ) -> ReviewTask:
+        task = self._tasks[task_id]
+        resolved = task.model_copy(
+            update={"status": ReviewStatus.RESOLVED, "resolution_note": note}
+        )
+        self._tasks[task_id] = resolved
+        self._decisions[task_id] = ReviewDecision(task_id=task_id, decision=decision, actor=actor, note=note)
+        if self.lineage_service:
+            self.lineage_service.append_event(
+                "review_task.resolved",
+                operation_name="review_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"decision": decision, "actor": actor},
+            )
+            self.lineage_service.append_event(
+                f"semantic_assertion.{decision}",
+                operation_name="review_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"task_id": str(task_id)},
+            )
+        return resolved
+
+    def list_tasks(self, *, status: ReviewStatus | None = None) -> list[ReviewTask]:
+        tasks = list(self._tasks.values())
+        if status is None:
+            return tasks
+        return [task for task in tasks if task.status == status]
+
+    def get_decision(self, task_id: UUID) -> ReviewDecision | None:
+        return self._decisions.get(task_id)
