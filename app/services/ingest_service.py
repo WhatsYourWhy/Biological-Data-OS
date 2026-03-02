@@ -9,9 +9,16 @@ from app.domain.canonical import CanonicalRecord
 from app.domain.common import RecordReference
 from app.domain.enums import RecordType
 from app.domain.ingest import IngestRecord
+from app.policy import PolicyEvaluator
 from app.services.canonicalization_service import CanonicalizationService
 from app.services.contracts import CanonicalRecordContract, IngestEnvelopeContract
-from app.services.errors import ChecksumMismatchError, ParserFailureError, SchemaUnknownError
+from app.services.errors import (
+    CanonicalPromotionBlockedError,
+    ChecksumMismatchError,
+    ParserFailureError,
+    PolicyCheckFailedError,
+    SchemaUnknownError,
+)
 from app.services.lineage_service import LineageService
 from app.services.replay_service import ReplayVerificationService
 from app.services.raw_store import RawArtifact, RawStoreService
@@ -32,11 +39,13 @@ class IngestService:
         canonicalization_service: CanonicalizationService | None = None,
         lineage_service: LineageService | None = None,
         parser: Callable[[bytes, str], dict[str, Any]] | None = None,
+        policy_evaluator: PolicyEvaluator | None = None,
     ) -> None:
         self.raw_store = raw_store or RawStoreService()
         self.canonicalization_service = canonicalization_service or CanonicalizationService()
         self.lineage_service = lineage_service or LineageService()
         self.parser = parser or self._default_parser
+        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
         self.replay_service = ReplayVerificationService(
             raw_store=self.raw_store,
             canonicalization_service=self.canonicalization_service,
@@ -62,6 +71,17 @@ class IngestService:
             workflow_run_id=workflow_run_id,
             metadata={"canonical_id": canonical_id, "causation_id": causation_id},
         )
+        ingest_policy = self.policy_evaluator.evaluate_ingest_access(source_metadata=source_metadata)
+        self.lineage_service.append_event(
+            "policy.ingest_access.evaluated",
+            operation_name="policy_evaluator",
+            operation_version="1.0.0",
+            workflow_run_id=workflow_run_id,
+            metadata={"decision": ingest_policy.to_dict(), "causation_id": causation_id},
+        )
+        if not ingest_policy.allowed:
+            raise PolicyCheckFailedError(ingest_policy.reason_code.value)
+
         artifact = self.raw_store.store_raw_bytes(
             payload,
             media_type=media_type,
@@ -135,12 +155,23 @@ class IngestService:
             output_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
         )
 
-        canonical_record = self.canonicalization_service.canonicalize(
-            ingest_record,
-            canonical_id=canonical_id,
-            workflow_run_id=workflow_run_id,
-            input_artifact_hash=artifact.content_hash,
-        )
+        try:
+            canonical_record = self.canonicalization_service.canonicalize(
+                ingest_record,
+                canonical_id=canonical_id,
+                workflow_run_id=workflow_run_id,
+                input_artifact_hash=artifact.content_hash,
+            )
+        except CanonicalPromotionBlockedError as exc:
+            self.lineage_service.append_event(
+                "canonical_record.promotion_blocked",
+                operation_name="canonicalization",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"reason_code": exc.reason_code, "causation_id": causation_id},
+                input_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
+            )
+            raise
         CanonicalRecordContract(
             canonical_id=canonical_record.canonical_id,
             ingest_record_ref=canonical_record.ingest_record_ref,
@@ -172,7 +203,7 @@ class IngestService:
             operation_name="replay_verification",
             operation_version="1.0.0",
             workflow_run_id=workflow_run_id,
-            metadata=canonical_record.metadata["replay_verification"],
+            metadata={**canonical_record.metadata["replay_verification"], "causation_id": causation_id},
             input_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
             output_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
         )

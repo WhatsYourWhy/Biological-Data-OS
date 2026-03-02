@@ -22,6 +22,7 @@ class ReviewRepository:
         assignee: str | None = None,
         resolution_note: str | None = None,
         evidence: dict | None = None,
+        policy_outcomes: list[dict] | None = None,
         event_version: int = 1,
         task_id: str | None = None,
     ) -> ReviewTaskModel:
@@ -41,7 +42,7 @@ class ReviewRepository:
             reason=reason,
             assignee=assignee,
             resolution_note=resolution_note,
-            evidence=evidence or {},
+            evidence={**(evidence or {}), "policy_outcomes": policy_outcomes or []},
             event_version=event_version,
         )
         self.session.add(task)

@@ -4,8 +4,10 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.domain.enums import ReviewPriority, ReviewStatus
+from app.policy import PolicyEvaluator
 from app.domain.review import ReviewTask
 from app.services.contracts import ReviewTaskContract
+from app.services.errors import PolicyCheckFailedError
 from app.services.lineage_service import LineageService
 
 
@@ -18,8 +20,9 @@ class ReviewDecision:
 
 
 class ReviewService:
-    def __init__(self, lineage_service: LineageService | None = None) -> None:
+    def __init__(self, lineage_service: LineageService | None = None, policy_evaluator: PolicyEvaluator | None = None) -> None:
         self.lineage_service = lineage_service
+        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
         self._tasks: dict[UUID, ReviewTask] = {}
         self._decisions: dict[UUID, ReviewDecision] = {}
 
@@ -60,6 +63,18 @@ class ReviewService:
         note: str | None = None,
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
+        policy_decision = self.policy_evaluator.evaluate_review_resolution(actor=actor, decision=decision)
+        if self.lineage_service:
+            self.lineage_service.append_event(
+                "policy.review_resolution.evaluated",
+                operation_name="policy_evaluator",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"task_id": str(task_id), "decision": policy_decision.to_dict()},
+            )
+        if not policy_decision.allowed:
+            raise PolicyCheckFailedError(policy_decision.reason_code.value)
+
         task = self._tasks[task_id]
         resolved = task.model_copy(
             update={"status": ReviewStatus.RESOLVED, "resolution_note": note}
@@ -79,7 +94,7 @@ class ReviewService:
                 operation_name="review_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"task_id": str(task_id)},
+                metadata={"task_id": str(task_id), "decision": decision},
             )
         return resolved
 

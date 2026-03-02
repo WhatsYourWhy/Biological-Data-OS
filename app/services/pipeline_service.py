@@ -57,12 +57,17 @@ class PipelineService:
 
         assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
         causation_id = f"wf:{workflow_run_id}:semantic"
+        policy_outcome = (
+            assertion.canonicalized_value.get("policy")
+            if assertion.canonicalized_value
+            else assertion.inferred_value.get("policy") if assertion.inferred_value else None
+        )
         self.lineage_service.append_event(
             "semantic_assertion.created",
             operation_name="semantic_resolution",
             operation_version="1.0.0",
             workflow_run_id=workflow_run_id,
-            metadata={"state": assertion.state.value, "causation_id": causation_id},
+            metadata={"state": assertion.state.value, "policy": policy_outcome, "causation_id": causation_id},
         )
 
         if assertion.state == SemanticState.REJECTED and review_task is not None:

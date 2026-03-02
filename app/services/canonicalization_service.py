@@ -9,6 +9,7 @@ from uuid import UUID
 
 from app.domain.canonical import CanonicalRecord
 from app.domain.ingest import IngestRecord
+from app.policy import PolicyEvaluator
 from app.rules import (
     RuleEngine,
     RuleSpec,
@@ -17,10 +18,11 @@ from app.rules import (
     normalize_aliases,
     normalize_units,
 )
+from app.services.errors import CanonicalPromotionBlockedError
 
 
 class CanonicalizationService:
-    def __init__(self, rule_engine: RuleEngine | None = None) -> None:
+    def __init__(self, rule_engine: RuleEngine | None = None, policy_evaluator: PolicyEvaluator | None = None) -> None:
         self.rule_engine = rule_engine or RuleEngine(
             rules=[
                 RuleSpec("normalize_aliases", "1.0.0", normalize_aliases),
@@ -29,6 +31,7 @@ class CanonicalizationService:
                 RuleSpec("apply_validations", "1.0.0", apply_validations),
             ]
         )
+        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
 
     def canonicalize(
         self,
@@ -36,10 +39,17 @@ class CanonicalizationService:
         *,
         canonical_id: str,
         workflow_run_id: str,
-        input_artifact_hash: str,
+        input_artifact_hash: str = "unknown",
     ) -> CanonicalRecord:
         result = self.rule_engine.run(ingest_record.normalized_payload)
         transform_fingerprint = self._build_transform_fingerprint()
+        policy_decision = self.policy_evaluator.evaluate_canonical_promotion(
+            canonical_payload=result.payload,
+            confidence=1.0,
+            allow_regulated_output=bool(result.payload.get("allow_regulated_output", False)),
+        )
+        if not policy_decision.allowed:
+            raise CanonicalPromotionBlockedError(policy_decision.reason_code.value)
 
         return CanonicalRecord(
             canonical_id=canonical_id,
@@ -53,6 +63,7 @@ class CanonicalizationService:
                 "input_artifact_hash": input_artifact_hash,
                 "transform_function_id": "canonicalization.rule_engine.run",
                 "transform_version": transform_fingerprint,
+                "policy_decisions": [policy_decision.to_dict()],
                 "runtime_context": self._runtime_context(),
                 "rule_execution": [entry.__dict__ for entry in result.executed_rules],
             },

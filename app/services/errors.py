@@ -16,3 +16,13 @@ class ChecksumMismatchError(PipelineError):
 
 class UnresolvedSemanticMappingError(PipelineError):
     pass
+
+
+class PolicyCheckFailedError(PipelineError):
+    pass
+
+
+class CanonicalPromotionBlockedError(PipelineError):
+    def __init__(self, reason_code: str) -> None:
+        super().__init__(f"canonical_promotion_blocked:{reason_code}")
+        self.reason_code = reason_code
