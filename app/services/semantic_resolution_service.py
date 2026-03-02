@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from app.domain.canonical import CanonicalRecord
@@ -7,10 +8,17 @@ from app.domain.enums import ReviewPriority, SemanticState
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
 from app.rules import RuleEngine, RuleSpec, normalize_aliases
+from app.services.contracts import SemanticAssertionContract
 
 
 class SemanticResolutionService:
-    def __init__(self, *, term_index: dict[str, list[str]] | None = None, rule_engine: RuleEngine | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        term_index: dict[str, list[str]] | None = None,
+        rule_engine: RuleEngine | None = None,
+        ranked_mapper: Callable[[dict[str, Any]], list[str]] | None = None,
+    ) -> None:
         self.term_index = term_index or {
             "glucose": ["LOINC:2345-7"],
             "crp": ["LOINC:1988-5", "SNOMED:12345"],
@@ -18,39 +26,68 @@ class SemanticResolutionService:
         self.rule_engine = rule_engine or RuleEngine(
             rules=[RuleSpec("normalize_aliases", "1.0.0", normalize_aliases)]
         )
+        self.ranked_mapper = ranked_mapper or (lambda _payload: [])
 
-    def resolve(
-        self,
-        canonical_record: CanonicalRecord,
-    ) -> tuple[SemanticAssertion, ReviewTask | None]:
+    def _validate_contract(self, assertion: SemanticAssertion) -> None:
+        SemanticAssertionContract(
+            canonical_record_ref=assertion.canonical_record_ref,
+            state=assertion.state,
+            asserted_value=assertion.asserted_value,
+            canonicalized_value=assertion.canonicalized_value,
+            inferred_value=assertion.inferred_value,
+            rejected_reason=assertion.rejected_reason,
+        )
+
+    def resolve(self, canonical_record: CanonicalRecord) -> tuple[SemanticAssertion, ReviewTask | None]:
         transformed = self.rule_engine.run(canonical_record.canonical_payload).payload
         analyte = str(transformed.get("analyte", "")).strip().lower()
-        candidates = self.term_index.get(analyte, [])
 
+        # Deterministic-first path.
+        candidates = self.term_index.get(analyte, [])
         if len(candidates) == 1:
             assertion = SemanticAssertion(
                 canonical_record_ref=canonical_record.id,
                 state=SemanticState.CANONICALIZED,
                 asserted_value=canonical_record.canonical_payload,
-                canonicalized_value={
-                    **transformed,
-                    "semantic_code": candidates[0],
-                },
+                canonicalized_value={**transformed, "semantic_code": candidates[0]},
             )
+            self._validate_contract(assertion)
             return assertion, None
 
-        reason = (
-            f"ambiguous_mapping:{analyte}" if len(candidates) > 1 else f"no_mapping:{analyte}"
-        )
+        if len(candidates) > 1:
+            reason = f"ambiguous_mapping:{analyte}"
+            assertion = SemanticAssertion(
+                canonical_record_ref=canonical_record.id,
+                state=SemanticState.REJECTED,
+                asserted_value=canonical_record.canonical_payload,
+                rejected_reason=reason,
+            )
+            self._validate_contract(assertion)
+            review_task = ReviewTask(
+                semantic_assertion_ref=assertion.id,
+                priority=ReviewPriority.HIGH,
+                reason=reason,
+            )
+            return assertion, review_task
+
+        # Ranked/inferred mapping is attempted only after deterministic rules are exhausted.
+        ranked_candidates = self.ranked_mapper(transformed)
+        if ranked_candidates:
+            assertion = SemanticAssertion(
+                canonical_record_ref=canonical_record.id,
+                state=SemanticState.INFERRED,
+                asserted_value=canonical_record.canonical_payload,
+                inferred_value={**transformed, "semantic_code": ranked_candidates[0]},
+            )
+            self._validate_contract(assertion)
+            return assertion, None
+
+        reason = f"unresolved_semantic_mapping:{analyte}"
         assertion = SemanticAssertion(
             canonical_record_ref=canonical_record.id,
-            state=SemanticState.REJECTED,
+            state=SemanticState.BLOCKED,
             asserted_value=canonical_record.canonical_payload,
             rejected_reason=reason,
         )
-        review_task = ReviewTask(
-            semantic_assertion_ref=assertion.id,
-            priority=ReviewPriority.HIGH if len(candidates) > 1 else ReviewPriority.MEDIUM,
-            reason=reason,
-        )
-        return assertion, review_task
+        self._validate_contract(assertion)
+        return assertion, None

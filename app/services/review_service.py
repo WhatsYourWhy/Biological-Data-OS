@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.domain.enums import ReviewPriority, ReviewStatus
 from app.domain.review import ReviewTask
+from app.services.contracts import ReviewTaskContract
 from app.services.lineage_service import LineageService
 
 
@@ -31,6 +32,7 @@ class ReviewService:
         assignee: str | None = None,
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
+        ReviewTaskContract(semantic_assertion_ref=semantic_assertion_ref, reason=reason, priority=priority)
         task = ReviewTask(
             semantic_assertion_ref=semantic_assertion_ref,
             reason=reason,

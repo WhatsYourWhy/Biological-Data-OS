@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -9,6 +10,8 @@ from app.domain.common import RecordReference
 from app.domain.enums import RecordType
 from app.domain.ingest import IngestRecord
 from app.services.canonicalization_service import CanonicalizationService
+from app.services.contracts import CanonicalRecordContract, IngestEnvelopeContract
+from app.services.errors import ChecksumMismatchError, ParserFailureError, SchemaUnknownError
 from app.services.lineage_service import LineageService
 from app.services.raw_store import RawArtifact, RawStoreService
 
@@ -45,12 +48,13 @@ class IngestService:
         batch_id: str,
         schema_version: str = "v1",
     ) -> IngestEnvelope:
+        causation_id = f"wf:{workflow_run_id}:ingest"
         self.lineage_service.append_event(
             "workflow_run.started",
             operation_name="ingest_service",
             operation_version="1.0.0",
             workflow_run_id=workflow_run_id,
-            metadata={"canonical_id": canonical_id},
+            metadata={"canonical_id": canonical_id, "causation_id": causation_id},
         )
         artifact = self.raw_store.store_raw_bytes(
             payload,
@@ -58,6 +62,12 @@ class IngestService:
             source_metadata=source_metadata,
         )
         artifact_ref = RecordReference(record_type=RecordType.SOURCE, record_id=artifact.id)
+
+        stored_payload = self.raw_store.get_payload(artifact)
+        observed_hash = hashlib.sha256(stored_payload).hexdigest()
+        if observed_hash != artifact.content_hash:
+            raise ChecksumMismatchError(f"checksum_mismatch:{artifact.content_hash}:{observed_hash}")
+
         self.lineage_service.append_event(
             "raw_artifact.stored",
             operation_name="raw_store",
@@ -67,11 +77,42 @@ class IngestService:
                 "content_hash": artifact.content_hash,
                 "media_type": artifact.media_type,
                 "source_metadata": artifact.source_metadata,
+                "causation_id": causation_id,
             },
             output_refs=[artifact_ref],
         )
 
-        parsed = self.parser(payload, media_type)
+        try:
+            parsed = self.parser(payload, media_type)
+        except Exception as exc:  # noqa: BLE001
+            self.lineage_service.append_event(
+                "ingest.parser_failed",
+                operation_name="ingest_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"error": str(exc), "causation_id": causation_id},
+                input_refs=[artifact_ref],
+            )
+            raise ParserFailureError(str(exc)) from exc
+
+        try:
+            IngestEnvelopeContract(
+                media_type=media_type,
+                source_metadata=source_metadata,
+                schema_version=schema_version,
+                payload=parsed,
+            )
+        except ValueError as exc:
+            self.lineage_service.append_event(
+                "ingest.schema_unknown",
+                operation_name="ingest_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"error": str(exc), "causation_id": causation_id},
+                input_refs=[artifact_ref],
+            )
+            raise SchemaUnknownError(str(exc)) from exc
+
         ingest_record = self.canonicalization_service.ingest_from_payload(
             parsed,
             source_record_ref=artifact.id,
@@ -83,7 +124,7 @@ class IngestService:
             operation_name="ingest_service",
             operation_version="1.0.0",
             workflow_run_id=workflow_run_id,
-            metadata={"schema_version": schema_version, "batch_id": batch_id},
+            metadata={"schema_version": schema_version, "batch_id": batch_id, "causation_id": causation_id},
             input_refs=[artifact_ref],
             output_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
         )
@@ -93,12 +134,17 @@ class IngestService:
             canonical_id=canonical_id,
             workflow_run_id=workflow_run_id,
         )
+        CanonicalRecordContract(
+            canonical_id=canonical_record.canonical_id,
+            ingest_record_ref=canonical_record.ingest_record_ref,
+            canonical_payload=canonical_record.canonical_payload,
+        )
         self.lineage_service.append_event(
             "canonical_record.created",
             operation_name=canonical_record.operation_name,
             operation_version=canonical_record.operation_version,
             workflow_run_id=workflow_run_id,
-            metadata={"transform_metadata": canonical_record.metadata},
+            metadata={"transform_metadata": canonical_record.metadata, "causation_id": causation_id},
             input_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
             output_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
         )
@@ -107,7 +153,7 @@ class IngestService:
             operation_name="ingest_service",
             operation_version="1.0.0",
             workflow_run_id=workflow_run_id,
-            metadata={"canonical_record_id": str(canonical_record.id)},
+            metadata={"canonical_record_id": str(canonical_record.id), "causation_id": causation_id},
         )
 
         return IngestEnvelope(raw_artifact=artifact, ingest_record=ingest_record, canonical_record=canonical_record)

@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from app.domain.enums import SemanticState
+from app.domain.review import ReviewTask
+from app.domain.semantic import SemanticAssertion
+from app.services.errors import UnresolvedSemanticMappingError
+from app.services.ingest_service import IngestEnvelope, IngestService
+from app.services.lineage_service import LineageService
+from app.services.review_service import ReviewService
+from app.services.semantic_resolution_service import SemanticResolutionService
+
+
+@dataclass(frozen=True)
+class WorkflowResult:
+    ingest_envelope: IngestEnvelope
+    semantic_assertion: SemanticAssertion
+    review_task: ReviewTask | None
+
+
+class PipelineService:
+    def __init__(
+        self,
+        *,
+        ingest_service: IngestService | None = None,
+        semantic_service: SemanticResolutionService | None = None,
+        review_service: ReviewService | None = None,
+        lineage_service: LineageService | None = None,
+    ) -> None:
+        self.lineage_service = lineage_service or LineageService()
+        self.ingest_service = ingest_service or IngestService(lineage_service=self.lineage_service)
+        self.semantic_service = semantic_service or SemanticResolutionService()
+        self.review_service = review_service or ReviewService(lineage_service=self.lineage_service)
+
+    def run(
+        self,
+        payload: bytes,
+        *,
+        media_type: str,
+        source_metadata: dict[str, Any],
+        canonical_id: str,
+        workflow_run_id: str,
+        batch_id: str,
+        schema_version: str = "v1",
+    ) -> WorkflowResult:
+        envelope = self.ingest_service.ingest(
+            payload,
+            media_type=media_type,
+            source_metadata=source_metadata,
+            canonical_id=canonical_id,
+            workflow_run_id=workflow_run_id,
+            batch_id=batch_id,
+            schema_version=schema_version,
+        )
+
+        assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
+        causation_id = f"wf:{workflow_run_id}:semantic"
+        self.lineage_service.append_event(
+            "semantic_assertion.created",
+            operation_name="semantic_resolution",
+            operation_version="1.0.0",
+            workflow_run_id=workflow_run_id,
+            metadata={"state": assertion.state.value, "causation_id": causation_id},
+        )
+
+        if assertion.state == SemanticState.REJECTED and review_task is not None:
+            review_task = self.review_service.open_task(
+                semantic_assertion_ref=assertion.id,
+                reason=review_task.reason,
+                priority=review_task.priority,
+                workflow_run_id=workflow_run_id,
+            )
+
+        if assertion.state == SemanticState.BLOCKED:
+            self.lineage_service.append_event(
+                "semantic_assertion.blocked",
+                operation_name="pipeline_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"reason": assertion.rejected_reason, "causation_id": causation_id},
+            )
+            raise UnresolvedSemanticMappingError(assertion.rejected_reason or "unresolved mapping")
+
+        return WorkflowResult(
+            ingest_envelope=envelope,
+            semantic_assertion=assertion,
+            review_task=review_task,
+        )
