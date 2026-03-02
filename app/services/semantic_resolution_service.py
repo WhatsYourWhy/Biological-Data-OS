@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.domain.canonical import CanonicalRecord
+from app.policy import PolicyEvaluator
 from app.domain.enums import ReviewPriority, SemanticState
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
@@ -18,6 +19,7 @@ class SemanticResolutionService:
         term_index: dict[str, list[str]] | None = None,
         rule_engine: RuleEngine | None = None,
         ranked_mapper: Callable[[dict[str, Any]], list[str]] | None = None,
+        policy_evaluator: PolicyEvaluator | None = None,
     ) -> None:
         self.term_index = term_index or {
             "glucose": ["LOINC:2345-7"],
@@ -27,6 +29,7 @@ class SemanticResolutionService:
             rules=[RuleSpec("normalize_aliases", "1.0.0", normalize_aliases)]
         )
         self.ranked_mapper = ranked_mapper or (lambda _payload: [])
+        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
 
     def _validate_contract(self, assertion: SemanticAssertion) -> None:
         SemanticAssertionContract(
@@ -42,6 +45,18 @@ class SemanticResolutionService:
         transformed = self.rule_engine.run(canonical_record.canonical_payload).payload
         analyte = str(transformed.get("analyte", "")).strip().lower()
 
+        policy_decision = self.policy_evaluator.evaluate_semantic_resolution(confidence=1.0)
+        if not policy_decision.allowed:
+            reason = f"policy_blocked:{policy_decision.reason_code.value}"
+            assertion = SemanticAssertion(
+                canonical_record_ref=canonical_record.id,
+                state=SemanticState.BLOCKED,
+                asserted_value=canonical_record.canonical_payload,
+                rejected_reason=reason,
+            )
+            self._validate_contract(assertion)
+            return assertion, None
+
         # Deterministic-first path.
         candidates = self.term_index.get(analyte, [])
         if len(candidates) == 1:
@@ -49,7 +64,7 @@ class SemanticResolutionService:
                 canonical_record_ref=canonical_record.id,
                 state=SemanticState.CANONICALIZED,
                 asserted_value=canonical_record.canonical_payload,
-                canonicalized_value={**transformed, "semantic_code": candidates[0]},
+                canonicalized_value={**transformed, "semantic_code": candidates[0], "policy": policy_decision.to_dict()},
             )
             self._validate_contract(assertion)
             return assertion, None
@@ -77,7 +92,7 @@ class SemanticResolutionService:
                 canonical_record_ref=canonical_record.id,
                 state=SemanticState.INFERRED,
                 asserted_value=canonical_record.canonical_payload,
-                inferred_value={**transformed, "semantic_code": ranked_candidates[0]},
+                inferred_value={**transformed, "semantic_code": ranked_candidates[0], "policy": policy_decision.to_dict()},
             )
             self._validate_contract(assertion)
             return assertion, None

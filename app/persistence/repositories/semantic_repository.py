@@ -26,6 +26,7 @@ class SemanticRepository:
         rule_version: str,
         ontology_version: str,
         evidence: dict | None = None,
+        policy_outcomes: list[dict] | None = None,
         event_version: int = 1,
         assertion_id: str | None = None,
     ) -> SemanticAssertionModel:
@@ -49,7 +50,7 @@ class SemanticRepository:
             resolver_version=resolver_version,
             rule_version=rule_version,
             ontology_version=ontology_version,
-            evidence=evidence or {},
+            evidence={**(evidence or {}), "policy_outcomes": policy_outcomes or []},
             event_version=event_version,
         )
         self.session.add(assertion)
