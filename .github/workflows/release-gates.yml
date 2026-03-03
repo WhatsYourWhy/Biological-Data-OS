@@ -20,7 +20,22 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e '.[dev]'
       - name: Run aggregate validation suite
-        run: pytest -q tests/integration tests/persistence tests/unit
+        run: pytest -q tests/architecture tests/integration tests/persistence tests/unit
+
+  architecture-invariants:
+    name: Architecture Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+      - name: Run architecture invariant tests
+        run: pytest -q tests/architecture/test_invariants.py
 
   contract-tests:
     name: Contract Tests
@@ -59,6 +74,7 @@ jobs:
       - validation-suite
       - contract-tests
       - policy-lineage-completeness
+      - architecture-invariants
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
