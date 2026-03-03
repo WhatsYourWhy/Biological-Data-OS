@@ -8,7 +8,13 @@ from typing import Protocol
 from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.persistence.models import CanonicalRecordModel, LineageRecordModel, SemanticAssertionModel, WorkflowRunModel
+from app.persistence.models import (
+    CanonicalRecordModel,
+    LineageRecordModel,
+    SemanticArtifactDependencyModel,
+    SemanticAssertionModel,
+    WorkflowRunModel,
+)
 
 
 @dataclass(frozen=True)
@@ -232,14 +238,16 @@ class RetrievalService:
 
     def _serialize_canonical(self, row: CanonicalRecordModel, *, actor_role: str) -> dict:
         policy_outcomes = row.evidence.get("policy_outcomes", [])
+        warnings = self._stale_dependency_warnings(canonical_id=row.canonical_id)
         if self._is_denied(policy_outcomes=policy_outcomes, actor_role=actor_role):
             return {
                 "canonical_id": row.canonical_id,
                 "record_version": row.record_version,
                 "access": "denied",
                 "policy_outcomes": policy_outcomes,
+                "warnings": warnings,
             }
-        return {
+        result = {
             "canonical_id": row.canonical_id,
             "record_version": row.record_version,
             "payload": row.canonical_payload,
@@ -249,6 +257,9 @@ class RetrievalService:
             },
             "policy_outcomes": policy_outcomes,
         }
+        if warnings:
+            result["warnings"] = warnings
+        return result
 
     def _serialize_join(self, *, canonical: CanonicalRecordModel, assertion: SemanticAssertionModel, actor_role: str) -> dict:
         canonical_result = self._serialize_canonical(canonical, actor_role=actor_role)
@@ -276,6 +287,25 @@ class RetrievalService:
 
     def _is_denied(self, *, policy_outcomes: list[dict], actor_role: str) -> bool:
         return any((not outcome.get("allowed", True)) and outcome.get("actor") == actor_role for outcome in policy_outcomes)
+
+    def _stale_dependency_warnings(self, *, canonical_id: str) -> list[dict]:
+        dependencies = self.session.execute(
+            select(SemanticArtifactDependencyModel).where(
+                SemanticArtifactDependencyModel.owner_canonical_id == canonical_id,
+                SemanticArtifactDependencyModel.status == "stale",
+                SemanticArtifactDependencyModel.object_kind == "derived_asset",
+            )
+        ).scalars().all()
+
+        return [
+            {
+                "type": "stale_derived_asset",
+                "object_ref": dependency.object_ref,
+                "object_version": dependency.object_version,
+                "reason": dependency.stale_reason,
+            }
+            for dependency in dependencies
+        ]
 
     def _is_index_stale(self) -> bool:
         latest_update = self.session.execute(select(func.max(SemanticAssertionModel.updated_at))).scalar_one_or_none()
