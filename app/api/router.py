@@ -6,6 +6,7 @@ from app.api.routes import (
     ingest,
     lineage,
     review,
+    semantic_artifacts,
     semantic_assertions,
     sources,
     workflows,
@@ -19,6 +20,11 @@ api_router.include_router(
     canonical_records.router,
     prefix="/canonical-records",
     tags=["canonical-records"],
+)
+api_router.include_router(
+    semantic_artifacts.router,
+    prefix="/semantic-artifacts",
+    tags=["semantic-artifacts"],
 )
 api_router.include_router(
     semantic_assertions.router,
