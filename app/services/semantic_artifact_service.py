@@ -4,6 +4,12 @@ from app.persistence.repositories.semantic_artifact_repository import SemanticAr
 
 
 class SemanticArtifactService:
+    SUPPORTED_DEPENDENCY_OBJECT_KINDS = {
+        "canonical_object",
+        "derived_asset",
+        "model_training_snapshot",
+    }
+
     def __init__(self, repository: SemanticArtifactRepository) -> None:
         self.repository = repository
 
@@ -191,6 +197,9 @@ class SemanticArtifactService:
         status: str = "fresh",
         metadata: dict | None = None,
     ) -> dict:
+        if object_kind not in self.SUPPORTED_DEPENDENCY_OBJECT_KINDS:
+            raise ValueError("unsupported_dependency_object_kind")
+
         artifact_version = self.repository.get_artifact_version(
             artifact_type=artifact_type,
             artifact_name=artifact_name,

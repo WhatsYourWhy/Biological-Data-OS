@@ -110,11 +110,19 @@ def _assert_affected_object_detection_for_semantic_update(*, artifact_type: str,
         ("recompute_derived_asset", "feature-store:lab-panel-v1"),
         ("retrain_model_snapshot", "risk-model:v3-training"),
     }
+    stale_statuses = {
+        (obj["object_kind"], obj["object_ref"]): obj["status"]
+        for obj in plan["affected_objects"]
+    }
+    assert stale_statuses[("derived_asset", "feature-store:lab-panel-v1")] == "stale"
+    assert stale_statuses[("model_training_snapshot", "risk-model:v3-training")] == "stale"
+    assert stale_statuses[("canonical_object", "canonical-semantic-1")] == "fresh"
 
     retrieval = RetrievalService(session)
     lookup = retrieval.lookup_record(canonical_id="canonical-semantic-1")
     assert lookup.records[0]["warnings"][0]["type"] == "stale_derived_asset"
     assert lookup.records[0]["warnings"][0]["object_ref"] == "feature-store:lab-panel-v1"
+    assert "semantic_artifact_version_changed" in lookup.records[0]["warnings"][0]["reason"]
 
 
 def test_alias_updates_detect_affected_objects_and_emit_recompute_jobs() -> None:
