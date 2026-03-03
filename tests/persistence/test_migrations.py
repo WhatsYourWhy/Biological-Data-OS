@@ -23,9 +23,14 @@ def test_migration_chain_is_linear_and_ordered() -> None:
     ordered = list(reversed(revisions))
     revision_ids = [revision.revision for revision in ordered]
 
-    assert revision_ids == ["0001_initial_persistence_schema", "0002_performance_indexes"]
+    assert revision_ids == [
+        "0001_initial_persistence_schema",
+        "0002_performance_indexes",
+        "0003_semantic_artifact_versioning_and_diff_audit",
+    ]
     assert ordered[0].down_revision is None
     assert ordered[1].down_revision == ordered[0].revision
+    assert ordered[2].down_revision == ordered[1].revision
 
 
 def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
@@ -43,6 +48,10 @@ def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
 
     canonical_columns = {column["name"] for column in inspector.get_columns("canonical_records")}
     assert {"canonical_schema_version", "resolver_version", "rule_version", "event_version"}.issubset(canonical_columns)
+
+    assert "semantic_artifact_versions" in inspector.get_table_names()
+    semantic_artifact_columns = {column["name"] for column in inspector.get_columns("semantic_artifact_versions")}
+    assert {"artifact_type", "activation_status", "compatibility_notes"}.issubset(semantic_artifact_columns)
 
     command.downgrade(config, "base")
     downgraded = inspect(create_engine(config.get_main_option("sqlalchemy.url"), future=True))

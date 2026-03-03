@@ -6,6 +6,7 @@ from app.services.raw_store import RawStoreService
 from app.services.review_service import ReviewService
 from app.services.retrieval_service import RetrievalObservability, RetrievalService
 from app.services.semantic_resolution_service import SemanticResolutionService
+from app.services.semantic_artifact_service import SemanticArtifactService
 
 __all__ = [
     "CanonicalizationService",
@@ -19,4 +20,5 @@ __all__ = [
     "RetrievalObservability",
     "RetrievalService",
     "SemanticResolutionService",
+    "SemanticArtifactService",
 ]

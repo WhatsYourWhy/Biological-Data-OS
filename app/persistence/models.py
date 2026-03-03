@@ -195,6 +195,96 @@ class ReviewTaskModel(Base):
     semantic_assertion: Mapped[SemanticAssertionModel] = relationship(back_populates="review_tasks")
 
 
+class SemanticArtifactVersionModel(Base):
+    __tablename__ = "semantic_artifact_versions"
+    __table_args__ = (
+        UniqueConstraint("artifact_type", "artifact_name", "version", name="uq_semantic_artifact_versions_identity"),
+        Index("ix_semantic_artifact_versions_lookup", "artifact_type", "artifact_name", "version"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    artifact_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    artifact_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    version: Mapped[str] = mapped_column(String(64), nullable=False)
+    activation_status: Mapped[str] = mapped_column(String(32), nullable=False, default="inactive")
+    compatibility_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    artifact_metadata: Mapped[dict] = mapped_column("metadata", JSONBType, default=dict, nullable=False)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class OntologySnapshotModel(Base):
+    __tablename__ = "ontology_snapshots"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False, unique=True, index=True
+    )
+    term_mappings: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
+    deprecated_ids: Mapped[list] = mapped_column(JSONBType, default=list, nullable=False)
+    snapshot_metadata: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AliasTableModel(Base):
+    __tablename__ = "alias_tables"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False, unique=True, index=True
+    )
+    aliases: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class CrosswalkTableModel(Base):
+    __tablename__ = "crosswalk_tables"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False, unique=True, index=True
+    )
+    mappings: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ResolverVersionModel(Base):
+    __tablename__ = "resolver_versions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False, unique=True, index=True
+    )
+    resolver_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    resolver_config: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ConflictPolicyModel(Base):
+    __tablename__ = "conflict_policies"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False, unique=True, index=True
+    )
+    policy_rules: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class SemanticDiffArtifactModel(Base):
+    __tablename__ = "semantic_diff_artifacts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    base_artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False, index=True
+    )
+    target_artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False, index=True
+    )
+    report: Mapped[dict] = mapped_column(JSONBType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 @event.listens_for(LineageRecordModel, "before_update")
 def _prevent_lineage_update(mapper, connection, target) -> None:  # noqa: ANN001
     raise ValueError("lineage_records_are_append_only")
