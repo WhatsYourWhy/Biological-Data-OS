@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -10,7 +9,6 @@ from app.domain.canonical import CanonicalRecord
 from app.domain.common import RecordReference
 from app.domain.enums import RecordType
 from app.domain.ingest import IngestRecord
-from app.policy import PolicyEvaluator
 from app.services.canonicalization_service import CanonicalizationService
 from app.services.contracts import CanonicalRecordContract, IngestEnvelopeContract
 from app.services.errors import (
@@ -20,9 +18,9 @@ from app.services.errors import (
     PolicyCheckFailedError,
     SchemaUnknownError,
 )
-from app.services.lineage_service import LineageService
 from app.services.replay_service import ReplayVerificationService
 from app.services.raw_store import RawArtifact, RawStoreService
+from app.trust_plane import TrustPlaneGateway
 
 
 @dataclass(frozen=True)
@@ -38,15 +36,19 @@ class IngestService:
         *,
         raw_store: RawStoreService | None = None,
         canonicalization_service: CanonicalizationService | None = None,
-        lineage_service: LineageService | None = None,
+        trust_plane: TrustPlaneGateway | None = None,
+        lineage_service=None,
+        policy_evaluator=None,
         parser: Callable[[bytes, str], dict[str, Any]] | None = None,
-        policy_evaluator: PolicyEvaluator | None = None,
     ) -> None:
         self.raw_store = raw_store or RawStoreService()
         self.canonicalization_service = canonicalization_service or CanonicalizationService()
-        self.lineage_service = lineage_service or LineageService()
+        self.trust_plane = trust_plane or TrustPlaneGateway(
+            lineage_service=lineage_service,
+            policy_evaluator=policy_evaluator,
+        )
+        self.lineage_service = self.trust_plane.lineage_service
         self.parser = parser or self._default_parser
-        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
         self.replay_service = ReplayVerificationService(
             raw_store=self.raw_store,
             canonicalization_service=self.canonicalization_service,
@@ -65,17 +67,17 @@ class IngestService:
         schema_version: str = "v1",
     ) -> IngestEnvelope:
         causation_id = f"wf:{workflow_run_id}:ingest"
-        ctx = self.lineage_service.enforce_completeness(action="ingest") if self.lineage_service else nullcontext()
+        ctx = self.trust_plane.enforce_completeness(action="ingest")
         with ctx:
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "workflow_run.started",
                 operation_name="ingest_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
                 metadata={"canonical_id": canonical_id, "causation_id": causation_id},
             )
-            ingest_policy = self.policy_evaluator.evaluate_ingest_access(source_metadata=source_metadata)
-            self.lineage_service.append_event(
+            ingest_policy = self.trust_plane.evaluate_ingest_access(source_metadata=source_metadata)
+            self.trust_plane.append_event(
                 "policy.ingest_access.evaluated",
                 operation_name="policy_evaluator",
                 operation_version="1.0.0",
@@ -93,7 +95,7 @@ class IngestService:
             if observed_hash != artifact.content_hash:
                 raise ChecksumMismatchError(f"checksum_mismatch:{artifact.content_hash}:{observed_hash}")
 
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "raw_artifact.stored",
                 operation_name="raw_store",
                 operation_version="1.0.0",
@@ -110,7 +112,7 @@ class IngestService:
             try:
                 parsed = self.parser(payload, media_type)
             except Exception as exc:  # noqa: BLE001
-                self.lineage_service.append_event(
+                self.trust_plane.append_event(
                     "ingest.parser_failed",
                     operation_name="ingest_service",
                     operation_version="1.0.0",
@@ -128,7 +130,7 @@ class IngestService:
                     payload=parsed,
                 )
             except ValueError as exc:
-                self.lineage_service.append_event(
+                self.trust_plane.append_event(
                     "ingest.schema_unknown",
                     operation_name="ingest_service",
                     operation_version="1.0.0",
@@ -144,7 +146,7 @@ class IngestService:
                 batch_id=batch_id,
                 schema_version=schema_version,
             )
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "ingest.received",
                 operation_name="ingest_service",
                 operation_version="1.0.0",
@@ -162,7 +164,7 @@ class IngestService:
                     input_artifact_hash=artifact.content_hash,
                 )
             except CanonicalPromotionBlockedError as exc:
-                self.lineage_service.append_event(
+                self.trust_plane.append_event(
                     "canonical_record.promotion_blocked",
                     operation_name="canonicalization",
                     operation_version="1.0.0",
@@ -179,7 +181,7 @@ class IngestService:
             policy_decisions = canonical_record.metadata.get("policy_decisions", [])
             if not policy_decisions:
                 raise PolicyCheckFailedError("missing_policy_artifact:canonicalization.promotion")
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "canonical_record.created",
                 operation_name=canonical_record.operation_name,
                 operation_version=canonical_record.operation_version,
@@ -200,7 +202,7 @@ class IngestService:
                 "replay_hash": replay_result.replay_hash,
                 "drift_reason": replay_result.drift_reason,
             }
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "canonical_record.replay_verified",
                 operation_name="replay_verification",
                 operation_version="1.0.0",
@@ -210,7 +212,7 @@ class IngestService:
                 output_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
             )
 
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "workflow_run.completed",
                 operation_name="ingest_service",
                 operation_version="1.0.0",

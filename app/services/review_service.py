@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from contextlib import nullcontext
 from dataclasses import dataclass
 from uuid import UUID
 
 from app.domain.enums import ReviewPriority, ReviewStatus
 from app.domain.review import ReviewTask
-from app.policy import PolicyEvaluator
 from app.services.contracts import ReviewTaskContract
 from app.services.errors import PolicyCheckFailedError
 from app.services.lineage_service import LineageService
+from app.trust_plane import TrustPlaneGateway
 
 
 @dataclass(frozen=True)
@@ -21,9 +20,17 @@ class ReviewDecision:
 
 
 class ReviewService:
-    def __init__(self, lineage_service: LineageService | None = None, policy_evaluator: PolicyEvaluator | None = None) -> None:
-        self.lineage_service = lineage_service
-        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
+    def __init__(
+        self,
+        lineage_service: LineageService | None = None,
+        policy_evaluator=None,
+        trust_plane: TrustPlaneGateway | None = None,
+    ) -> None:
+        self.trust_plane = trust_plane or TrustPlaneGateway(
+            lineage_service=lineage_service,
+            policy_evaluator=policy_evaluator,
+        )
+        self.lineage_service = self.trust_plane.lineage_service
         self._tasks: dict[UUID, ReviewTask] = {}
         self._decisions: dict[UUID, ReviewDecision] = {}
 
@@ -37,8 +44,7 @@ class ReviewService:
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
         ReviewTaskContract(semantic_assertion_ref=semantic_assertion_ref, reason=reason, priority=priority)
-        ctx = self.lineage_service.enforce_completeness(action="review.open_task") if self.lineage_service else nullcontext()
-        with ctx:
+        with self.trust_plane.enforce_completeness(action="review.open_task"):
             task = ReviewTask(
                 semantic_assertion_ref=semantic_assertion_ref,
                 reason=reason,
@@ -47,14 +53,13 @@ class ReviewService:
                 status=ReviewStatus.OPEN,
             )
             self._tasks[task.id] = task
-            if self.lineage_service:
-                self.lineage_service.append_event(
-                    "review_task.opened",
-                    operation_name="review_service",
-                    operation_version="1.0.0",
-                    workflow_run_id=workflow_run_id,
-                    metadata={"reason": reason, "priority": priority.value},
-                )
+            self.trust_plane.append_event(
+                "review_task.opened",
+                operation_name="review_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"reason": reason, "priority": priority.value},
+            )
             return task
 
     def resolve_task(
@@ -67,17 +72,15 @@ class ReviewService:
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
         completeness_action = "review.reject_task" if decision == "rejected" else "review.resolve_task"
-        ctx = self.lineage_service.enforce_completeness(action=completeness_action) if self.lineage_service else nullcontext()
-        with ctx:
-            policy_decision = self.policy_evaluator.evaluate_review_resolution(actor=actor, decision=decision)
-            if self.lineage_service:
-                self.lineage_service.append_event(
-                    "policy.review_resolution.evaluated",
-                    operation_name="policy_evaluator",
-                    operation_version="1.0.0",
-                    workflow_run_id=workflow_run_id,
-                    metadata={"task_id": str(task_id), "decision": policy_decision.to_dict()},
-                )
+        with self.trust_plane.enforce_completeness(action=completeness_action):
+            policy_decision = self.trust_plane.evaluate_review_resolution(actor=actor, decision=decision)
+            self.trust_plane.append_event(
+                "policy.review_resolution.evaluated",
+                operation_name="policy_evaluator",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"task_id": str(task_id), "decision": policy_decision.to_dict()},
+            )
             if not policy_decision.allowed:
                 raise PolicyCheckFailedError(policy_decision.reason_code.value)
 
@@ -85,22 +88,21 @@ class ReviewService:
             resolved = task.model_copy(update={"status": ReviewStatus.RESOLVED, "resolution_note": note})
             self._tasks[task_id] = resolved
             self._decisions[task_id] = ReviewDecision(task_id=task_id, decision=decision, actor=actor, note=note)
-            if self.lineage_service:
-                self.lineage_service.append_event(
-                    "review_task.resolved",
-                    operation_name="review_service",
-                    operation_version="1.0.0",
-                    workflow_run_id=workflow_run_id,
-                    metadata={"decision": decision, "actor": actor},
-                )
-                semantic_event = "semantic_assertion.reprocessed" if decision == "reprocess" else f"semantic_assertion.{decision}"
-                self.lineage_service.append_event(
-                    semantic_event,
-                    operation_name="review_service",
-                    operation_version="1.0.0",
-                    workflow_run_id=workflow_run_id,
-                    metadata={"task_id": str(task_id), "decision": decision},
-                )
+            self.trust_plane.append_event(
+                "review_task.resolved",
+                operation_name="review_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"decision": decision, "actor": actor},
+            )
+            semantic_event = "semantic_assertion.reprocessed" if decision == "reprocess" else f"semantic_assertion.{decision}"
+            self.trust_plane.append_event(
+                semantic_event,
+                operation_name="review_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"task_id": str(task_id), "decision": decision},
+            )
             return resolved
 
     def list_tasks(self, *, status: ReviewStatus | None = None) -> list[ReviewTask]:

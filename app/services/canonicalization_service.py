@@ -9,7 +9,6 @@ from uuid import UUID
 
 from app.domain.canonical import CanonicalRecord
 from app.domain.ingest import IngestRecord
-from app.policy import PolicyEvaluator
 from app.rules import (
     RuleEngine,
     RuleSpec,
@@ -19,10 +18,16 @@ from app.rules import (
     normalize_units,
 )
 from app.services.errors import CanonicalPromotionBlockedError
+from app.trust_plane import TrustPlaneGateway
 
 
 class CanonicalizationService:
-    def __init__(self, rule_engine: RuleEngine | None = None, policy_evaluator: PolicyEvaluator | None = None) -> None:
+    def __init__(
+        self,
+        rule_engine: RuleEngine | None = None,
+        policy_evaluator=None,
+        trust_plane: TrustPlaneGateway | None = None,
+    ) -> None:
         self.rule_engine = rule_engine or RuleEngine(
             rules=[
                 RuleSpec("normalize_aliases", "1.0.0", normalize_aliases),
@@ -31,7 +36,7 @@ class CanonicalizationService:
                 RuleSpec("apply_validations", "1.0.0", apply_validations),
             ]
         )
-        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
+        self.trust_plane = trust_plane or TrustPlaneGateway(policy_evaluator=policy_evaluator)
         self._transform_fingerprint = self._build_transform_fingerprint()
 
     def canonicalize(
@@ -43,7 +48,7 @@ class CanonicalizationService:
         input_artifact_hash: str = "unknown",
     ) -> CanonicalRecord:
         result = self.rule_engine.run(ingest_record.normalized_payload)
-        policy_decision = self.policy_evaluator.evaluate_canonical_promotion(
+        policy_decision = self.trust_plane.evaluate_canonical_promotion(
             canonical_payload=result.payload,
             confidence=1.0,
             allow_regulated_output=bool(result.payload.get("allow_regulated_output", False)),

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,9 +9,9 @@ from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
 from app.services.errors import UnresolvedSemanticMappingError
 from app.services.ingest_service import IngestEnvelope, IngestService
-from app.services.lineage_service import LineageService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
+from app.trust_plane import TrustPlaneGateway
 
 
 @dataclass(frozen=True)
@@ -40,12 +39,14 @@ class PipelineService:
         ingest_service: IngestService | None = None,
         semantic_service: SemanticResolutionService | None = None,
         review_service: ReviewService | None = None,
-        lineage_service: LineageService | None = None,
+        lineage_service=None,
+        trust_plane: TrustPlaneGateway | None = None,
     ) -> None:
-        self.lineage_service = lineage_service or LineageService()
-        self.ingest_service = ingest_service or IngestService(lineage_service=self.lineage_service)
-        self.semantic_service = semantic_service or SemanticResolutionService()
-        self.review_service = review_service or ReviewService(lineage_service=self.lineage_service)
+        self.trust_plane = trust_plane or TrustPlaneGateway(lineage_service=lineage_service)
+        self.lineage_service = self.trust_plane.lineage_service
+        self.ingest_service = ingest_service or IngestService(trust_plane=self.trust_plane)
+        self.semantic_service = semantic_service or SemanticResolutionService(trust_plane=self.trust_plane)
+        self.review_service = review_service or ReviewService(trust_plane=self.trust_plane)
 
     def run(
         self,
@@ -68,7 +69,7 @@ class PipelineService:
             schema_version=schema_version,
         )
 
-        ctx = self.lineage_service.enforce_completeness(action="pipeline.semantic_resolution") if self.lineage_service else nullcontext()
+        ctx = self.trust_plane.enforce_completeness(action="pipeline.semantic_resolution")
         with ctx:
             assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
             causation_id = f"wf:{workflow_run_id}:semantic"
@@ -84,14 +85,14 @@ class PipelineService:
                     "reason_code": assertion.rejected_reason.split(":", 1)[1] if assertion.rejected_reason and assertion.rejected_reason.startswith("policy_blocked:") else "allowed",
                     "details": {"derived_from_state": assertion.state.value},
                 }
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "policy.semantic_resolution.evaluated",
                 operation_name="policy_evaluator",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
                 metadata={"decision": policy_outcome, "causation_id": causation_id},
             )
-            self.lineage_service.append_event(
+            self.trust_plane.append_event(
                 "semantic_assertion.created",
                 operation_name="semantic_resolution",
                 operation_version="1.0.0",
@@ -108,7 +109,7 @@ class PipelineService:
                 )
 
             if assertion.state == SemanticState.BLOCKED:
-                self.lineage_service.append_event(
+                self.trust_plane.append_event(
                     "workflow_run.blocked",
                     operation_name="pipeline_service",
                     operation_version="1.0.0",
