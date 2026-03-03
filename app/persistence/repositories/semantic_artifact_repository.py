@@ -9,6 +9,7 @@ from app.persistence.models import (
     OntologySnapshotModel,
     ResolverVersionModel,
     SemanticArtifactVersionModel,
+    SemanticArtifactDependencyModel,
     SemanticDiffArtifactModel,
 )
 from app.persistence.repositories._validation import require_non_empty
@@ -124,3 +125,59 @@ class SemanticArtifactRepository:
         self.session.add(artifact)
         self.session.flush()
         return artifact
+
+    def create_dependency_mapping(
+        self,
+        *,
+        artifact_version_id,
+        object_kind: str,
+        object_ref: str,
+        object_version: str | None = None,
+        owner_canonical_id: str | None = None,
+        status: str = "fresh",
+        metadata: dict | None = None,
+    ) -> SemanticArtifactDependencyModel:
+        mapping = SemanticArtifactDependencyModel(
+            artifact_version_id=artifact_version_id,
+            object_kind=require_non_empty(object_kind, field_name="object_kind"),
+            object_ref=require_non_empty(object_ref, field_name="object_ref"),
+            object_version=object_version,
+            owner_canonical_id=owner_canonical_id,
+            status=require_non_empty(status, field_name="status"),
+            dependency_metadata=metadata or {},
+        )
+        self.session.add(mapping)
+        self.session.flush()
+        return mapping
+
+    def list_dependency_mappings(self, *, artifact_version_id) -> list[SemanticArtifactDependencyModel]:
+        return (
+            self.session.query(SemanticArtifactDependencyModel)
+            .filter(SemanticArtifactDependencyModel.artifact_version_id == artifact_version_id)
+            .order_by(
+                SemanticArtifactDependencyModel.object_kind.asc(),
+                SemanticArtifactDependencyModel.object_ref.asc(),
+            )
+            .all()
+        )
+
+    def update_dependency_status(self, *, dependency_id, status: str, stale_reason: str | None = None) -> SemanticArtifactDependencyModel | None:
+        dependency = self.session.get(SemanticArtifactDependencyModel, dependency_id)
+        if dependency is None:
+            return None
+        dependency.status = require_non_empty(status, field_name="status")
+        dependency.stale_reason = stale_reason
+        self.session.flush()
+        return dependency
+
+    def list_stale_dependencies_for_canonical(self, *, canonical_id: str) -> list[SemanticArtifactDependencyModel]:
+        return (
+            self.session.query(SemanticArtifactDependencyModel)
+            .filter(
+                SemanticArtifactDependencyModel.owner_canonical_id == canonical_id,
+                SemanticArtifactDependencyModel.status == "stale",
+                SemanticArtifactDependencyModel.object_kind == "derived_asset",
+            )
+            .order_by(SemanticArtifactDependencyModel.object_ref.asc())
+            .all()
+        )

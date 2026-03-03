@@ -177,3 +177,35 @@ class SemanticArtifactService:
         )
         report["diff_artifact_id"] = str(diff_artifact.id)
         return report
+
+    def map_dependency(
+        self,
+        *,
+        artifact_type: str,
+        artifact_name: str,
+        version: str,
+        object_kind: str,
+        object_ref: str,
+        object_version: str | None = None,
+        owner_canonical_id: str | None = None,
+        status: str = "fresh",
+        metadata: dict | None = None,
+    ) -> dict:
+        artifact_version = self.repository.get_artifact_version(
+            artifact_type=artifact_type,
+            artifact_name=artifact_name,
+            version=version,
+        )
+        if artifact_version is None:
+            raise ValueError("semantic_artifact_version_not_found")
+
+        dependency = self.repository.create_dependency_mapping(
+            artifact_version_id=artifact_version.id,
+            object_kind=object_kind,
+            object_ref=object_ref,
+            object_version=object_version,
+            owner_canonical_id=owner_canonical_id,
+            status=status,
+            metadata=metadata,
+        )
+        return {"artifact_version": artifact_version, "dependency": dependency}

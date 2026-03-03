@@ -285,6 +285,37 @@ class SemanticDiffArtifactModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class SemanticArtifactDependencyModel(Base):
+    __tablename__ = "semantic_artifact_dependencies"
+    __table_args__ = (
+        UniqueConstraint(
+            "artifact_version_id",
+            "object_kind",
+            "object_ref",
+            "object_version",
+            name="uq_semantic_artifact_dependencies_identity",
+        ),
+        Index("ix_semantic_artifact_dependencies_artifact_version_id", "artifact_version_id"),
+        Index("ix_semantic_artifact_dependencies_owner_status", "owner_canonical_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    artifact_version_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("semantic_artifact_versions.id"), nullable=False
+    )
+    object_kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    object_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    owner_canonical_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="fresh")
+    stale_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dependency_metadata: Mapped[dict] = mapped_column("metadata", JSONBType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
 @event.listens_for(LineageRecordModel, "before_update")
 def _prevent_lineage_update(mapper, connection, target) -> None:  # noqa: ANN001
     raise ValueError("lineage_records_are_append_only")
