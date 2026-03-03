@@ -5,12 +5,12 @@ from functools import lru_cache
 from typing import Any
 
 from app.domain.canonical import CanonicalRecord
-from app.policy import PolicyEvaluator
 from app.domain.enums import ReviewPriority, SemanticState
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
 from app.rules import RuleEngine, RuleSpec, normalize_aliases
 from app.services.contracts import SemanticAssertionContract
+from app.trust_plane import TrustPlaneGateway
 
 
 class SemanticResolutionService:
@@ -20,7 +20,8 @@ class SemanticResolutionService:
         term_index: dict[str, list[str]] | None = None,
         rule_engine: RuleEngine | None = None,
         ranked_mapper: Callable[[dict[str, Any]], list[str]] | None = None,
-        policy_evaluator: PolicyEvaluator | None = None,
+        policy_evaluator=None,
+        trust_plane: TrustPlaneGateway | None = None,
     ) -> None:
         self.term_index = term_index or {
             "glucose": ["LOINC:2345-7"],
@@ -30,7 +31,7 @@ class SemanticResolutionService:
             rules=[RuleSpec("normalize_aliases", "1.0.0", normalize_aliases)]
         )
         self.ranked_mapper = ranked_mapper or (lambda _payload: [])
-        self.policy_evaluator = policy_evaluator or PolicyEvaluator()
+        self.trust_plane = trust_plane or TrustPlaneGateway(policy_evaluator=policy_evaluator)
 
     @lru_cache(maxsize=512)
     def _deterministic_candidates(self, analyte: str) -> tuple[str, ...]:
@@ -50,7 +51,7 @@ class SemanticResolutionService:
         transformed = self.rule_engine.run(canonical_record.canonical_payload).payload
         analyte = str(transformed.get("analyte", "")).strip().lower()
 
-        policy_decision = self.policy_evaluator.evaluate_semantic_resolution(confidence=1.0)
+        policy_decision = self.trust_plane.evaluate_semantic_resolution(confidence=1.0)
         if not policy_decision.allowed:
             reason = f"policy_blocked:{policy_decision.reason_code.value}"
             assertion = SemanticAssertion(
