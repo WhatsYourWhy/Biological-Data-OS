@@ -97,7 +97,7 @@ class PipelineService:
                 operation_name="semantic_resolution",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"state": assertion.state.value, "policy": policy_outcome, "causation_id": causation_id},
+                metadata={"state": assertion.state.value, "policy": policy_outcome, "validation_outcome": (assertion.canonicalized_value or assertion.inferred_value or {}).get("validation_outcome", "quarantined" if assertion.state == SemanticState.BLOCKED else "review_required" if assertion.state == SemanticState.REJECTED else "pass"), "causation_id": causation_id},
             )
 
             if assertion.state == SemanticState.REJECTED and review_task is not None:

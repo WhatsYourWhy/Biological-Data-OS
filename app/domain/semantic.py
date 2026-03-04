@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from app.domain.common import TimestampedModel
-from app.domain.enums import RecordType, SemanticState
+from app.domain.enums import RecordType, SemanticState, ValidationOutcome
 
 
 class SemanticAssertion(TimestampedModel):
@@ -20,6 +20,7 @@ class SemanticAssertion(TimestampedModel):
     canonicalized_value: dict[str, Any] | None = None
     inferred_value: dict[str, Any] | None = None
     rejected_reason: str | None = None
+    validation_outcome: ValidationOutcome = ValidationOutcome.PASS
 
     @model_validator(mode="after")
     def validate_state_payload(self) -> "SemanticAssertion":

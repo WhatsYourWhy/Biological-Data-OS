@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.domain.enums import ValidationOutcome
 from app.persistence.models import ReviewTaskModel
 
 
@@ -22,6 +23,8 @@ class ReviewRepository:
         resolution_note: str | None = None,
         evidence: dict | None = None,
         policy_outcomes: list[dict] | None = None,
+        validation_outcome: ValidationOutcome = ValidationOutcome.REVIEW_REQUIRED,
+        validation_stages: list[dict] | None = None,
         event_version: int = 1,
         task_id: str | None = None,
     ) -> ReviewTaskModel:
@@ -44,6 +47,8 @@ class ReviewRepository:
             assignee=assignee,
             resolution_note=resolution_note,
             evidence={**(evidence or {}), "policy_outcomes": policy_outcomes or []},
+            validation_outcome=validation_outcome.value,
+            validation_stages=validation_stages or [],
             event_version=event_version,
         )
         self.session.add(task)

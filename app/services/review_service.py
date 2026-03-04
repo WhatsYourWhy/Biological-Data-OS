@@ -8,6 +8,7 @@ from app.domain.review import ReviewTask
 from app.services.contracts import ReviewTaskContract
 from app.services.errors import PolicyCheckFailedError
 from app.services.lineage_service import LineageService
+from app.services.validation_pipeline import ValidationPipeline
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -25,12 +26,14 @@ class ReviewService:
         lineage_service: LineageService | None = None,
         policy_evaluator=None,
         trust_plane: TrustPlaneGateway | None = None,
+        validation_pipeline: ValidationPipeline | None = None,
     ) -> None:
         self.trust_plane = trust_plane or TrustPlaneGateway(
             lineage_service=lineage_service,
             policy_evaluator=policy_evaluator,
         )
         self.lineage_service = self.trust_plane.lineage_service
+        self.validation_pipeline = validation_pipeline or ValidationPipeline()
         self._tasks: dict[UUID, ReviewTask] = {}
         self._decisions: dict[UUID, ReviewDecision] = {}
 
@@ -53,12 +56,13 @@ class ReviewService:
                 status=ReviewStatus.OPEN,
             )
             self._tasks[task.id] = task
+            review_validation = self.validation_pipeline.validate_semantic_resolvability(analyte="review", candidate_count=2)
             self.trust_plane.append_event(
                 "review_task.opened",
                 operation_name="review_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"reason": reason, "priority": priority.value},
+                metadata={"reason": reason, "priority": priority.value, "validation": review_validation.as_dict()},
             )
             return task
 
@@ -88,12 +92,13 @@ class ReviewService:
             resolved = task.model_copy(update={"status": ReviewStatus.RESOLVED, "resolution_note": note})
             self._tasks[task_id] = resolved
             self._decisions[task_id] = ReviewDecision(task_id=task_id, decision=decision, actor=actor, note=note)
+            workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=policy_decision.allowed)
             self.trust_plane.append_event(
                 "review_task.resolved",
                 operation_name="review_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"decision": decision, "actor": actor},
+                metadata={"decision": decision, "actor": actor, "validation": workflow_validation.as_dict()},
             )
             semantic_event = "semantic_assertion.reprocessed" if decision == "reprocess" else f"semantic_assertion.{decision}"
             self.trust_plane.append_event(

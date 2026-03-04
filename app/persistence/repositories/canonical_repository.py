@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.domain.enums import ValidationOutcome
 from app.persistence.models import CanonicalRecordModel
 from app.persistence.repositories._validation import require_non_empty
 
@@ -23,6 +24,8 @@ class CanonicalRepository:
         rule_version: str,
         evidence: dict | None = None,
         policy_outcomes: list[dict] | None = None,
+        validation_outcome: ValidationOutcome = ValidationOutcome.PASS,
+        validation_stages: list[dict] | None = None,
         event_version: int = 1,
     ) -> CanonicalRecordModel:
         latest_record = (
@@ -45,6 +48,8 @@ class CanonicalRepository:
             resolver_version=require_non_empty(resolver_version, field_name="resolver_version"),
             rule_version=require_non_empty(rule_version, field_name="rule_version"),
             evidence={**(evidence or {}), "policy_outcomes": policy_outcomes or []},
+            validation_outcome=validation_outcome.value,
+            validation_stages=validation_stages or [],
             event_version=event_version,
         )
         self.session.add(record)
