@@ -1,20 +1,22 @@
 from __future__ import annotations
 
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
+from threading import Event, Lock
 from time import perf_counter
 from typing import Any
 
 from app.domain.enums import SemanticState
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
-from app.services.errors import PolicyCheckFailedError, UnresolvedSemanticMappingError
+from app.services.errors import IdempotencyConflictError, PolicyCheckFailedError, UnresolvedSemanticMappingError
 from app.services.escalation_service import EscalationTriggerService
 from app.services.ingest_service import IngestEnvelope, IngestService
+from app.services.observability_service import ObservabilityService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
-from app.services.observability_service import ObservabilityService
 from app.trust_plane import PolicyContext, TrustPlaneGateway
 
 
@@ -34,8 +36,6 @@ class WorkflowResult:
     ingest_envelope: IngestEnvelope
     semantic_assertion: SemanticAssertion
     review_task: ReviewTask | None
-
-
 
 
 def _derive_reason_codes(rejected_reason: str | None) -> list[str]:
@@ -65,6 +65,10 @@ class PipelineService:
         self.semantic_service = semantic_service or SemanticResolutionService(trust_plane=self.trust_plane)
         self.review_service = review_service or ReviewService(trust_plane=self.trust_plane, observability_service=self.observability_service)
         self.escalation_service = escalation_service or EscalationTriggerService()
+        self._idempotency_lock = Lock()
+        self._idempotent_results: dict[str, WorkflowResult] = {}
+        self._idempotent_fingerprints: dict[str, str] = {}
+        self._inflight_runs: dict[str, Event] = {}
 
     def run(
         self,
@@ -79,64 +83,127 @@ class PipelineService:
         max_retries: int = 0,
         semantic_timeout_seconds: float | None = None,
     ) -> WorkflowResult:
+        idempotency_key = str(source_metadata.get("workflow_idempotency_key") or source_metadata.get("idempotency_key") or workflow_run_id).strip()
+        request_fingerprint = hashlib.sha256(
+            payload + f"|{media_type}|{canonical_id}|{batch_id}|{schema_version}".encode("utf-8")
+        ).hexdigest()
+        cached = self._resolve_cached_workflow_result(
+            idempotency_key=idempotency_key,
+            fingerprint=request_fingerprint,
+            workflow_run_id=workflow_run_id,
+        )
+        if cached is not None:
+            return cached
+
         self.observability_service.record_workflow_start()
-        workflow_policy = self.trust_plane.evaluate_workflow_mount(
-            context=PolicyContext(
-                tenant_id=str(source_metadata.get("tenant_id", "default")),
-                data_policy_tier=str(source_metadata.get("data_policy_tier", "controlled")),
-                context_of_use="workflow_mount",
-                actor_id=str(source_metadata.get("actor", "workflow:system")),
+        try:
+            workflow_policy = self.trust_plane.evaluate_workflow_mount(
+                context=PolicyContext(
+                    tenant_id=str(source_metadata.get("tenant_id", "default")),
+                    data_policy_tier=str(source_metadata.get("data_policy_tier", "controlled")),
+                    context_of_use="workflow_mount",
+                    actor_id=str(source_metadata.get("actor", "workflow:system")),
+                )
             )
-        )
-        self.trust_plane.append_event(
-            "policy.workflow_mount.evaluated",
-            operation_name="policy_evaluator",
-            operation_version="1.0.0",
-            workflow_run_id=workflow_run_id,
-            metadata={"decision": workflow_policy.to_dict()},
-        )
-        if not workflow_policy.allowed:
-            raise PolicyCheckFailedError(workflow_policy.reason_code.value)
+            self.trust_plane.append_event(
+                "policy.workflow_mount.evaluated",
+                operation_name="policy_evaluator",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"decision": workflow_policy.to_dict()},
+            )
+            if not workflow_policy.allowed:
+                raise PolicyCheckFailedError(workflow_policy.reason_code.value)
 
-        envelope = self.ingest_service.ingest(
-            payload,
-            media_type=media_type,
-            source_metadata=source_metadata,
-            canonical_id=canonical_id,
-            workflow_run_id=workflow_run_id,
-            batch_id=batch_id,
-            schema_version=schema_version,
-        )
+            envelope = self.ingest_service.ingest(
+                payload,
+                media_type=media_type,
+                source_metadata=source_metadata,
+                canonical_id=canonical_id,
+                workflow_run_id=workflow_run_id,
+                batch_id=batch_id,
+                schema_version=schema_version,
+            )
 
-        attempt = 0
-        while True:
-            attempt += 1
-            try:
-                return self._run_semantic_phase(
-                    envelope=envelope,
-                    source_metadata=source_metadata,
-                    workflow_run_id=workflow_run_id,
-                    semantic_timeout_seconds=semantic_timeout_seconds,
-                )
-            except TimeoutError:
-                self.observability_service.record_workflow_timeout()
+            attempt = 0
+            while True:
+                attempt += 1
+                try:
+                    result = self._run_semantic_phase(
+                        envelope=envelope,
+                        source_metadata=source_metadata,
+                        workflow_run_id=workflow_run_id,
+                        semantic_timeout_seconds=semantic_timeout_seconds,
+                        semantic_attempt=attempt,
+                    )
+                    self._release_inflight_workflow(idempotency_key=idempotency_key, cache_result=result)
+                    return result
+                except TimeoutError:
+                    self.observability_service.record_workflow_timeout()
+                    self.trust_plane.append_event(
+                        "workflow_run.timeout",
+                        operation_name="pipeline_service",
+                        operation_version="1.0.0",
+                        workflow_run_id=workflow_run_id,
+                        metadata={"attempt": attempt, "max_retries": max_retries},
+                    )
+                    if attempt > max_retries:
+                        raise
+                    self.observability_service.record_workflow_retry()
+                    self.trust_plane.append_event(
+                        "workflow_run.retry_scheduled",
+                        operation_name="pipeline_service",
+                        operation_version="1.0.0",
+                        workflow_run_id=workflow_run_id,
+                        metadata={"attempt": attempt + 1, "reason": "semantic_timeout"},
+                    )
+        except Exception:
+            self._release_inflight_workflow(idempotency_key=idempotency_key, cache_result=None)
+            raise
+
+    def _resolve_cached_workflow_result(self, *, idempotency_key: str, fingerprint: str, workflow_run_id: str) -> WorkflowResult | None:
+        should_wait = False
+        waiter: Event | None = None
+        with self._idempotency_lock:
+            existing_fingerprint = self._idempotent_fingerprints.get(idempotency_key)
+            if existing_fingerprint is not None and existing_fingerprint != fingerprint:
+                raise IdempotencyConflictError("idempotency_key_reused_with_different_workflow_payload")
+            cached = self._idempotent_results.get(idempotency_key)
+            if cached is not None:
                 self.trust_plane.append_event(
-                    "workflow_run.timeout",
+                    "pipeline.duplicate_detected",
                     operation_name="pipeline_service",
                     operation_version="1.0.0",
                     workflow_run_id=workflow_run_id,
-                    metadata={"attempt": attempt, "max_retries": max_retries},
+                    metadata={"idempotency_key": idempotency_key, "semantic_assertion_id": str(cached.semantic_assertion.id)},
                 )
-                if attempt > max_retries:
-                    raise
-                self.observability_service.record_workflow_retry()
-                self.trust_plane.append_event(
-                    "workflow_run.retry_scheduled",
-                    operation_name="pipeline_service",
-                    operation_version="1.0.0",
-                    workflow_run_id=workflow_run_id,
-                    metadata={"attempt": attempt + 1, "reason": "semantic_timeout"},
-                )
+                return cached
+            waiter = self._inflight_runs.get(idempotency_key)
+            if waiter is None:
+                waiter = Event()
+                self._inflight_runs[idempotency_key] = waiter
+                self._idempotent_fingerprints[idempotency_key] = fingerprint
+                return None
+            should_wait = True
+
+        if should_wait and waiter is not None:
+            waiter.wait()
+            with self._idempotency_lock:
+                cached = self._idempotent_results.get(idempotency_key)
+                if cached is not None:
+                    return cached
+            raise IdempotencyConflictError("idempotency_wait_completed_without_cached_workflow")
+        return None
+
+    def _release_inflight_workflow(self, *, idempotency_key: str, cache_result: WorkflowResult | None) -> None:
+        with self._idempotency_lock:
+            waiter = self._inflight_runs.pop(idempotency_key, None)
+            if cache_result is None:
+                self._idempotent_fingerprints.pop(idempotency_key, None)
+            else:
+                self._idempotent_results[idempotency_key] = cache_result
+            if waiter is not None:
+                waiter.set()
 
     def _resolve_semantic(self, canonical_record, source_metadata: dict[str, Any]) -> tuple[SemanticAssertion, ReviewTask | None]:
         try:
@@ -145,7 +212,7 @@ class PipelineService:
             if "unexpected keyword argument 'source_metadata'" not in str(exc):
                 raise
             try:
-                return self.semantic_service.resolve(canonical_record, source_metadata)
+                return self.semantic_service.resolve(canonical_record)
             except TypeError as positional_exc:
                 raise PolicyCheckFailedError("semantic_resolution_legacy_resolver_incompatible") from positional_exc
 
@@ -156,6 +223,7 @@ class PipelineService:
         source_metadata: dict[str, Any],
         workflow_run_id: str,
         semantic_timeout_seconds: float | None,
+        semantic_attempt: int,
     ) -> WorkflowResult:
         ctx = self.trust_plane.enforce_completeness(action="pipeline.semantic_resolution")
         with ctx:
@@ -168,10 +236,10 @@ class PipelineService:
                     try:
                         assertion, review_task = future.result(timeout=semantic_timeout_seconds)
                     except FutureTimeoutError as exc:
-                        if future.cancel():
-                            pass
+                        future.cancel()
                         raise TimeoutError("semantic_resolution_timeout") from exc
-            causation_id = f"wf:{workflow_run_id}:semantic"
+
+            causation_id = f"wf:{workflow_run_id}:semantic:{semantic_attempt}"
             policy_outcome = (
                 assertion.canonicalized_value.get("policy")
                 if assertion.canonicalized_value
@@ -189,7 +257,7 @@ class PipelineService:
                 operation_name="policy_evaluator",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"decision": policy_outcome, "causation_id": causation_id},
+                metadata={"decision": policy_outcome, "causation_id": causation_id, "attempt": semantic_attempt},
             )
             self.trust_plane.append_event(
                 "semantic_assertion.created",
@@ -205,6 +273,7 @@ class PipelineService:
                     ),
                     "reason_codes": _derive_reason_codes(assertion.rejected_reason),
                     "causation_id": causation_id,
+                    "attempt": semantic_attempt,
                 },
             )
             self.observability_service.record_semantic_result(rejected_reason=assertion.rejected_reason)
@@ -213,7 +282,7 @@ class PipelineService:
                 operation_name="pipeline_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"latency_ms": round((perf_counter() - started) * 1000, 2), "state": assertion.state.value, "causation_id": causation_id},
+                metadata={"latency_ms": round((perf_counter() - started) * 1000, 2), "state": assertion.state.value, "causation_id": causation_id, "attempt": semantic_attempt},
             )
 
             escalation = self.escalation_service.assess(
@@ -233,6 +302,7 @@ class PipelineService:
                     "reason_codes": escalation.reason_codes,
                     "candidate_evidence": escalation.candidate_evidence,
                     "causation_id": causation_id,
+                    "attempt": semantic_attempt,
                 },
             )
             if escalation.escalated:
@@ -241,7 +311,7 @@ class PipelineService:
                     operation_name="pipeline_service",
                     operation_version="1.0.0",
                     workflow_run_id=workflow_run_id,
-                    metadata={"reason_codes": escalation.reason_codes, "causation_id": causation_id},
+                    metadata={"reason_codes": escalation.reason_codes, "causation_id": causation_id, "attempt": semantic_attempt},
                 )
 
             should_open_escalation_review = escalation.escalated and review_task is None and assertion.state != SemanticState.BLOCKED
@@ -268,7 +338,12 @@ class PipelineService:
                     operation_name="pipeline_service",
                     operation_version="1.0.0",
                     workflow_run_id=workflow_run_id,
-                    metadata={"reason": assertion.rejected_reason, "reason_codes": _derive_reason_codes(assertion.rejected_reason), "causation_id": causation_id},
+                    metadata={
+                        "reason": assertion.rejected_reason,
+                        "reason_codes": _derive_reason_codes(assertion.rejected_reason),
+                        "causation_id": causation_id,
+                        "attempt": semantic_attempt,
+                    },
                 )
                 raise UnresolvedSemanticMappingError(assertion.rejected_reason or "unresolved mapping")
 

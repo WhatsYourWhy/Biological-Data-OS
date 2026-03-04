@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import Iterable
 from contextlib import contextmanager
+from threading import Lock
 from typing import Any
 from uuid import UUID
 
@@ -22,6 +23,7 @@ from app.services.lineage_policy import CRITICAL_LINEAGE_EVENT_TYPES, validate_r
 class LineageService:
     def __init__(self, session: Session | None = None) -> None:
         self._events: list[LineageEvent] = []
+        self._lock = Lock()
         self._session = session
         self._lineage_repository = LineageRepository(session) if session is not None else None
         self._workflow_repository = WorkflowRepository(session) if session is not None else None
@@ -49,7 +51,8 @@ class LineageService:
             output_refs=list(output_refs or []),
         )
         if self._lineage_repository is None or self._workflow_repository is None:
-            self._events.append(event)
+            with self._lock:
+                self._events.append(event)
             return event
 
         workflow_run = self._workflow_repository.get_by_workflow_id(workflow_run_id)
@@ -99,7 +102,8 @@ class LineageService:
 
     def list_events(self, *, event_prefix: str | None = None) -> list[LineageEvent]:
         if self._session is None:
-            events = list(self._events)
+            with self._lock:
+                events = list(self._events)
             if event_prefix is None:
                 return events
             return [event for event in events if event.event_name.startswith(event_prefix)]
