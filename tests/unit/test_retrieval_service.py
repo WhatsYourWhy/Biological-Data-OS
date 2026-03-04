@@ -86,6 +86,8 @@ def test_lookup_record_enforces_policy_and_preserves_provenance() -> None:
     denied = service.lookup_record(canonical_id="canonical-r1", actor_role="restricted_user")
     assert denied.records[0]["access"] == "denied"
     assert "payload" not in denied.records[0]
+    assert denied.records[0]["provenance"]["resolver_version"] == "resolver-v1"
+    assert denied.records[0]["provenance"]["rule_version"] == "rules-v1"
 
     allowed = service.lookup_record(canonical_id="canonical-r1", actor_role="reader")
     assert allowed.records[0]["provenance"]["resolver_version"] == "resolver-v1"
