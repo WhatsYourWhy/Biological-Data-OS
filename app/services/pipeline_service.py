@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 
 from app.domain.enums import SemanticState
@@ -12,6 +14,7 @@ from app.services.escalation_service import EscalationTriggerService
 from app.services.ingest_service import IngestEnvelope, IngestService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
+from app.services.observability_service import ObservabilityService
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -43,12 +46,14 @@ class PipelineService:
         lineage_service=None,
         trust_plane: TrustPlaneGateway | None = None,
         escalation_service: EscalationTriggerService | None = None,
+        observability_service: ObservabilityService | None = None,
     ) -> None:
         self.trust_plane = trust_plane or TrustPlaneGateway(lineage_service=lineage_service)
         self.lineage_service = self.trust_plane.lineage_service
-        self.ingest_service = ingest_service or IngestService(trust_plane=self.trust_plane)
+        self.observability_service = observability_service or ObservabilityService()
+        self.ingest_service = ingest_service or IngestService(trust_plane=self.trust_plane, observability_service=self.observability_service)
         self.semantic_service = semantic_service or SemanticResolutionService(trust_plane=self.trust_plane)
-        self.review_service = review_service or ReviewService(trust_plane=self.trust_plane)
+        self.review_service = review_service or ReviewService(trust_plane=self.trust_plane, observability_service=self.observability_service)
         self.escalation_service = escalation_service or EscalationTriggerService()
 
     def run(
@@ -61,7 +66,10 @@ class PipelineService:
         workflow_run_id: str,
         batch_id: str,
         schema_version: str = "v1",
+        max_retries: int = 0,
+        semantic_timeout_seconds: float | None = None,
     ) -> WorkflowResult:
+        self.observability_service.record_workflow_start()
         envelope = self.ingest_service.ingest(
             payload,
             media_type=media_type,
@@ -72,9 +80,58 @@ class PipelineService:
             schema_version=schema_version,
         )
 
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                return self._run_semantic_phase(
+                    envelope=envelope,
+                    source_metadata=source_metadata,
+                    workflow_run_id=workflow_run_id,
+                    semantic_timeout_seconds=semantic_timeout_seconds,
+                )
+            except TimeoutError:
+                self.observability_service.record_workflow_timeout()
+                self.trust_plane.append_event(
+                    "workflow_run.timeout",
+                    operation_name="pipeline_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"attempt": attempt, "max_retries": max_retries},
+                )
+                if attempt > max_retries:
+                    raise
+                self.observability_service.record_workflow_retry()
+                self.trust_plane.append_event(
+                    "workflow_run.retry_scheduled",
+                    operation_name="pipeline_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"attempt": attempt + 1, "reason": "semantic_timeout"},
+                )
+
+    def _run_semantic_phase(
+        self,
+        *,
+        envelope: IngestEnvelope,
+        source_metadata: dict[str, Any],
+        workflow_run_id: str,
+        semantic_timeout_seconds: float | None,
+    ) -> WorkflowResult:
         ctx = self.trust_plane.enforce_completeness(action="pipeline.semantic_resolution")
         with ctx:
-            assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
+            started = perf_counter()
+            if semantic_timeout_seconds is None:
+                assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
+            else:
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    future = executor.submit(self.semantic_service.resolve, envelope.canonical_record)
+                    try:
+                        assertion, review_task = future.result(timeout=semantic_timeout_seconds)
+                    except FutureTimeoutError as exc:
+                        if future.cancel():
+                            pass
+                        raise TimeoutError("semantic_resolution_timeout") from exc
             causation_id = f"wf:{workflow_run_id}:semantic"
             policy_outcome = (
                 assertion.canonicalized_value.get("policy")
@@ -102,6 +159,14 @@ class PipelineService:
                 workflow_run_id=workflow_run_id,
                 metadata={"state": assertion.state.value, "policy": policy_outcome, "validation_outcome": (assertion.canonicalized_value or assertion.inferred_value or {}).get("validation_outcome", "quarantined" if assertion.state == SemanticState.BLOCKED else "review_required" if assertion.state == SemanticState.REJECTED else "pass"), "causation_id": causation_id},
             )
+            self.observability_service.record_semantic_result(rejected_reason=assertion.rejected_reason)
+            self.trust_plane.append_event(
+                "semantic_assertion.observability_traced",
+                operation_name="pipeline_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"latency_ms": round((perf_counter() - started) * 1000, 2), "state": assertion.state.value, "causation_id": causation_id},
+            )
 
             escalation = self.escalation_service.assess(
                 assertion=assertion,
@@ -109,6 +174,7 @@ class PipelineService:
                 source_metadata=source_metadata,
             )
             self.review_service.track_workflow_escalation(escalated=escalation.escalated)
+            self.observability_service.record_agent_escalation(escalated=escalation.escalated)
             self.trust_plane.append_event(
                 "workflow_run.escalation_evaluated",
                 operation_name="pipeline_service",
@@ -121,6 +187,14 @@ class PipelineService:
                     "causation_id": causation_id,
                 },
             )
+            if escalation.escalated:
+                self.trust_plane.append_event(
+                    "workflow_run.agent_escalated",
+                    operation_name="pipeline_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"reason_codes": escalation.reason_codes, "causation_id": causation_id},
+                )
 
             should_open_escalation_review = escalation.escalated and review_task is None and assertion.state != SemanticState.BLOCKED
             if should_open_escalation_review:
@@ -155,6 +229,9 @@ class PipelineService:
                 semantic_assertion=assertion,
                 review_task=review_task,
             )
+
+    def observability_metrics(self) -> dict[str, float | int]:
+        return self.observability_service.metrics()
 
     def run_batch(self, jobs: list[PipelineJob], *, max_workers: int = 4) -> list[WorkflowResult]:
         if not jobs:

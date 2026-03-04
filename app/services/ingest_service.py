@@ -22,6 +22,7 @@ from app.services.replay_service import ReplayVerificationService
 from app.services.validation_pipeline import ValidationPipeline
 from app.services.raw_store import RawArtifact, RawStoreService
 from app.trust_plane import TrustPlaneGateway
+from app.services.observability_service import ObservabilityService
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class IngestService:
         policy_evaluator=None,
         parser: Callable[[bytes, str], dict[str, Any]] | None = None,
         validation_pipeline: ValidationPipeline | None = None,
+        observability_service: ObservabilityService | None = None,
     ) -> None:
         self.raw_store = raw_store or RawStoreService()
         self.canonicalization_service = canonicalization_service or CanonicalizationService()
@@ -52,6 +54,7 @@ class IngestService:
         self.lineage_service = self.trust_plane.lineage_service
         self.parser = parser or self._default_parser
         self.validation_pipeline = validation_pipeline or ValidationPipeline()
+        self.observability_service = observability_service or ObservabilityService()
         self.replay_service = ReplayVerificationService(
             raw_store=self.raw_store,
             canonicalization_service=self.canonicalization_service,
@@ -70,6 +73,7 @@ class IngestService:
         schema_version: str = "v1",
     ) -> IngestEnvelope:
         causation_id = f"wf:{workflow_run_id}:ingest"
+        self.observability_service.record_ingest_attempt()
         ctx = self.trust_plane.enforce_completeness(action="ingest")
         with ctx:
             self.trust_plane.append_event(
@@ -126,6 +130,7 @@ class IngestService:
             try:
                 parsed = self.parser(payload, media_type)
             except Exception as exc:  # noqa: BLE001
+                self.observability_service.record_parser_failure()
                 self.trust_plane.append_event(
                     "ingest.parser_failed",
                     operation_name="ingest_service",
@@ -186,6 +191,7 @@ class IngestService:
                     input_artifact_hash=artifact.content_hash,
                 )
             except CanonicalPromotionBlockedError as exc:
+                self.observability_service.record_canonical_rejection()
                 self.trust_plane.append_event(
                     "canonical_record.promotion_blocked",
                     operation_name="canonicalization",
@@ -224,6 +230,15 @@ class IngestService:
                 "replay_hash": replay_result.replay_hash,
                 "drift_reason": replay_result.drift_reason,
             }
+            self.observability_service.record_ingest_durability(verified=replay_result.matched)
+            self.trust_plane.append_event(
+                "ingest.durability_verified",
+                operation_name="replay_verification",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"verified": replay_result.matched, "causation_id": causation_id},
+                input_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
+            )
             workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=True, replay_matched=replay_result.matched)
             self.trust_plane.append_event(
                 "canonical_record.replay_verified",
