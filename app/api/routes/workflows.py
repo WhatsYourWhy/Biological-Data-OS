@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.persistence.repositories.validation_dashboard_repository import ValidationDashboardRepository
+from app.services.runtime import pipeline_service
 
 router = APIRouter()
 
@@ -22,3 +23,8 @@ def validation_outcomes_by_source_family(session: Session = Depends(get_session)
 def validation_outcomes_by_connector_version(session: Session = Depends(get_session)) -> dict[str, list[dict[str, object]]]:
     repo = ValidationDashboardRepository(session)
     return {"rows": repo.outcome_distribution_by_connector_version()}
+
+
+@router.get("/observability")
+def workflow_observability() -> dict[str, float | int]:
+    return pipeline_service.observability_metrics()

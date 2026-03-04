@@ -9,6 +9,7 @@ from app.services.contracts import ReviewTaskContract
 from app.services.errors import PolicyCheckFailedError
 from app.services.lineage_service import LineageService
 from app.services.validation_pipeline import ValidationPipeline
+from app.services.observability_service import ObservabilityService
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -27,6 +28,7 @@ class ReviewService:
         policy_evaluator=None,
         trust_plane: TrustPlaneGateway | None = None,
         validation_pipeline: ValidationPipeline | None = None,
+        observability_service: ObservabilityService | None = None,
     ) -> None:
         self.trust_plane = trust_plane or TrustPlaneGateway(
             lineage_service=lineage_service,
@@ -34,6 +36,7 @@ class ReviewService:
         )
         self.lineage_service = self.trust_plane.lineage_service
         self.validation_pipeline = validation_pipeline or ValidationPipeline()
+        self.observability_service = observability_service or ObservabilityService()
         self._tasks: dict[UUID, ReviewTask] = {}
         self._decisions: dict[UUID, ReviewDecision] = {}
         self._workflow_total = 0

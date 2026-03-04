@@ -17,6 +17,11 @@ CRITICAL_LINEAGE_EVENT_TYPES: frozenset[str] = frozenset(
         "workflow_run.failed",
         "workflow_run.blocked",
         "workflow_run.escalation_evaluated",
+        "ingest.durability_verified",
+        "workflow_run.agent_escalated",
+        "workflow_run.retry_scheduled",
+        "workflow_run.timeout",
+        "semantic_assertion.observability_traced",
     }
 )
 

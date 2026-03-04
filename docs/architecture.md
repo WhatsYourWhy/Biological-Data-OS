@@ -41,3 +41,9 @@ Envelope provenance is auto-populated from operation fields.
 
 ## Semantic state handling rule
 Semantic resolution preserves `asserted_value` unchanged across all transitions (`asserted`, `canonicalized`, `inferred`, `rejected`, `blocked`). Derived fields (`canonicalized_value`, `inferred_value`) augment state without replacing source truth.
+
+
+## Architecture health reporting
+- Periodic architecture health reports are generated via `python scripts/architecture_health_report.py`.
+- CI runs the report weekly using `.github/workflows/architecture-health-report.yml` and publishes the markdown/json artifacts.
+- Latest outputs are written to `docs/reports/architecture_health_latest.md` and `docs/reports/architecture_health_latest.json`.
