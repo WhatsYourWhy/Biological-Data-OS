@@ -10,6 +10,7 @@ CRITICAL_LINEAGE_EVENT_TYPES: frozenset[str] = frozenset(
         "semantic_assertion.approved",
         "semantic_assertion.resolved",
         "semantic_assertion.reprocessed",
+        "semantic_assertion.escalated",
         "review_task.opened",
         "review_task.resolved",
         "workflow_run.started",
@@ -36,6 +37,7 @@ REQUIRED_EVENTS_BY_ACTION: dict[str, frozenset[str]] = {
     "review.approve_task": frozenset({"policy.review_resolution.evaluated", "review_task.resolved", "semantic_assertion.approved"}),
     "review.resolve_task": frozenset({"policy.review_resolution.evaluated", "review_task.resolved", "semantic_assertion.resolved"}),
     "review.reject_task": frozenset({"policy.review_resolution.evaluated", "review_task.resolved", "semantic_assertion.rejected"}),
+    "review.escalate_task": frozenset({"policy.review_resolution.evaluated", "review_task.resolved", "semantic_assertion.escalated"}),
     "replay.reprocess": frozenset({"semantic_assertion.reprocessed"}),
 }
 

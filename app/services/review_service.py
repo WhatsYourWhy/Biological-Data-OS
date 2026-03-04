@@ -102,6 +102,8 @@ class ReviewService:
             completeness_action = "review.reject_task"
         elif decision == "approved":
             completeness_action = "review.approve_task"
+        elif decision == "escalated":
+            completeness_action = "review.escalate_task"
         else:
             completeness_action = "review.resolve_task"
         with self.trust_plane.enforce_completeness(action=completeness_action):
