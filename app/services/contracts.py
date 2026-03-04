@@ -75,3 +75,84 @@ class ReviewTaskContract(BaseModel):
         if not self.reason:
             raise ValueError("reason is required")
         return self
+
+
+class LineageReferenceContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_name: str
+    record_type: str
+    record_id: str
+
+
+class IngestRequestContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_type: str = "application/json"
+    source_metadata: dict[str, Any] = Field(default_factory=dict)
+    artifact_metadata: dict[str, Any] = Field(default_factory=dict)
+    content: dict[str, Any] | str
+    canonical_id: str
+    workflow_run_id: str
+    batch_id: str
+    schema_version: str = "v1"
+
+
+class IngestResponseContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    envelope: dict[str, Any]
+    validation_outcome: str
+    lineage_references: list[LineageReferenceContract] = Field(default_factory=list)
+
+
+class VersionSummaryContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current: int
+    latest_seen: int
+
+
+class CanonicalRecordSummaryContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    canonical_id: str
+    record_id: str
+    version: VersionSummaryContract
+    validation_outcome: str
+    quality_summary: dict[str, Any] = Field(default_factory=dict)
+    provenance_summary: dict[str, Any] = Field(default_factory=dict)
+    lineage_links: dict[str, Any] = Field(default_factory=dict)
+
+
+class SemanticAssertionSummaryContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assertion_id: str
+    assertion_version: int
+    canonical_record_id: str
+    state: str
+    validation_outcome: str
+    quality_summary: dict[str, Any] = Field(default_factory=dict)
+    provenance_summary: dict[str, Any] = Field(default_factory=dict)
+    lineage_links: dict[str, Any] = Field(default_factory=dict)
+
+
+class SourcePayloadContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    description: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class SourceSummaryContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    description: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+    updated_at: str
