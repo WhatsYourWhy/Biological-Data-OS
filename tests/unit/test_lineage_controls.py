@@ -48,3 +48,16 @@ def test_lineage_entity_and_workflow_queries_and_hash_chain_export() -> None:
     assert exported["event_count"] == 3
     assert exported["final_hash"] != "GENESIS"
     assert exported["events"][1]["previous_hash"] == exported["events"][0]["event_hash"]
+
+
+def test_audit_export_rejects_incomplete_workflow_lineage() -> None:
+    service = LineageService()
+    service.append_event(
+        "workflow_run.started",
+        operation_name="pipeline",
+        operation_version="1.0.0",
+        workflow_run_id="wf-incomplete",
+    )
+
+    with pytest.raises(LineageCompletenessError, match="missing_lineage_events:audit_export"):
+        service.export_audit_bundle(workflow_run_id="wf-incomplete")

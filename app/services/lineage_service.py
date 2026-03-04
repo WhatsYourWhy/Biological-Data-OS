@@ -128,6 +128,19 @@ class LineageService:
 
     def export_audit_bundle(self, *, workflow_run_id: str) -> dict[str, object]:
         events = self.list_events_for_workflow(workflow_run_id)
+        if events:
+            event_names = {event.event_name for event in events}
+            has_terminal = bool(event_names.intersection({"workflow_run.completed", "workflow_run.failed", "workflow_run.blocked"}))
+            missing: list[str] = []
+            if "workflow_run.started" not in event_names:
+                missing.append("workflow_run.started")
+            if not has_terminal:
+                missing.append("workflow_run.completed|workflow_run.failed|workflow_run.blocked")
+            if missing:
+                raise LineageCompletenessError(
+                    f"missing_lineage_events:audit_export:{','.join(missing)}"
+                )
+
         chained: list[dict[str, Any]] = []
         previous_hash = "GENESIS"
         for event in events:
