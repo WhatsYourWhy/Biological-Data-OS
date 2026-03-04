@@ -282,11 +282,16 @@ class RetrievalService:
         policy_outcomes = row.evidence.get("policy_outcomes", [])
         warnings = self._stale_dependency_warnings(canonical_id=row.canonical_id)
         lineage_node_refs = self._lineage_node_refs(canonical=row, assertion=assertion)
+        provenance = {
+            "resolver_version": row.resolver_version,
+            "rule_version": row.rule_version,
+        }
         if self._is_denied(policy_outcomes=policy_outcomes, actor_role=actor_role):
             return {
                 "canonical_id": row.canonical_id,
                 "record_version": row.record_version,
                 "access": "denied",
+                "provenance": provenance,
                 "policy_outcomes": policy_outcomes,
                 "lineage_node_refs": lineage_node_refs,
                 "warnings": warnings,
@@ -295,10 +300,7 @@ class RetrievalService:
             "canonical_id": row.canonical_id,
             "record_version": row.record_version,
             "payload": row.canonical_payload,
-            "provenance": {
-                "resolver_version": row.resolver_version,
-                "rule_version": row.rule_version,
-            },
+            "provenance": provenance,
             "lineage_node_refs": lineage_node_refs,
             "policy_outcomes": policy_outcomes,
         }
