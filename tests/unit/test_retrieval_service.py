@@ -55,7 +55,13 @@ def seed_data(session: Session) -> str:
         canonical_payload={"analyte": "crp", "value": 2.5},
         resolver_version="resolver-v1",
         rule_version="rules-v1",
-        evidence={"source": "retrieval-lims"},
+        evidence={
+            "source": "retrieval-lims",
+            "transform_run_id": "transform-run-1",
+            "transform_run_version": 1,
+            "workflow_run_id": "workflow-run-1",
+            "workflow_run_version": 7,
+        },
         policy_outcomes=[{"actor": "restricted_user", "allowed": False, "reason": "restricted"}],
     )
     semantic_repository.create_assertion(
@@ -84,6 +90,49 @@ def test_lookup_record_enforces_policy_and_preserves_provenance() -> None:
     allowed = service.lookup_record(canonical_id="canonical-r1", actor_role="reader")
     assert allowed.records[0]["provenance"]["resolver_version"] == "resolver-v1"
     assert allowed.records[0]["payload"]["analyte"] == "crp"
+
+
+
+def test_lookup_record_includes_lineage_node_references() -> None:
+    session = build_session()
+    seed_data(session)
+    service = RetrievalService(session)
+
+    result = service.lookup_record(canonical_id="canonical-r1", actor_role="reader")
+
+    lineage_refs = result.records[0]["lineage_node_refs"]
+    assert lineage_refs["source_artifact"]["content_hash"] == "hash-1"
+    assert lineage_refs["source_artifact"]["event_version"] == 1
+    assert lineage_refs["transform_run"] == {"run_id": "transform-run-1", "run_version": 1}
+    assert lineage_refs["ontology_version"] == "loinc-2026-01"
+    assert lineage_refs["workflow_run"] == {"workflow_run_id": "workflow-run-1", "run_version": 7}
+
+
+def test_evidence_required_mode_filters_records_without_complete_provenance() -> None:
+    session = build_session()
+    canonical_record_id = seed_data(session)
+    first_version = session.get(CanonicalRecordModel, canonical_record_id)
+    assert first_version is not None
+
+    canonical_repository = CanonicalRepository(session)
+    canonical_repository.create_version(
+        canonical_id="canonical-r1",
+        ingest_id=first_version.ingest_id,
+        canonical_schema_version="v2",
+        canonical_payload={"analyte": "crp", "value": 4.5},
+        resolver_version="resolver-v2",
+        rule_version="rules-v2",
+        evidence={"source": "retrieval-lims"},
+    )
+    session.commit()
+
+    service = RetrievalService(session, vector_backend=StaticVectorBackend(["canonical-r1"]))
+    non_enforced = service.semantic_search(query_text="crp", actor_role="reader")
+    enforced = service.semantic_search(query_text="crp", actor_role="reader", evidence_required=True)
+
+    assert len(non_enforced.records) == 1
+    assert non_enforced.records[0]["record_version"] == 2
+    assert enforced.records == []
 
 
 def test_filter_cohort_preserves_semantic_state() -> None:
@@ -115,7 +164,13 @@ def test_filter_cohort_returns_latest_versions_only() -> None:
         canonical_payload={"analyte": "crp", "value": 3.1},
         resolver_version="resolver-v2",
         rule_version="rules-v2",
-        evidence={"source": "retrieval-lims"},
+        evidence={
+            "source": "retrieval-lims",
+            "transform_run_id": "transform-run-1",
+            "transform_run_version": 1,
+            "workflow_run_id": "workflow-run-1",
+            "workflow_run_version": 7,
+        },
     )
 
     original_assertion = session.query(SemanticAssertionModel).one()
@@ -270,7 +325,13 @@ def test_semantic_search_returns_latest_canonical_version_only() -> None:
         canonical_payload={"analyte": "crp", "value": 4.2},
         resolver_version="resolver-v2",
         rule_version="rules-v2",
-        evidence={"source": "retrieval-lims"},
+        evidence={
+            "source": "retrieval-lims",
+            "transform_run_id": "transform-run-1",
+            "transform_run_version": 1,
+            "workflow_run_id": "workflow-run-1",
+            "workflow_run_version": 7,
+        },
     )
     session.commit()
 
