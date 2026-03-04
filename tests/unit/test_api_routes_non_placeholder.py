@@ -17,6 +17,7 @@ from app.persistence.repositories.source_repository import SourceRepository
 from fastapi import HTTPException
 
 from app.services.contracts import IngestRequestContract, SourcePayloadContract
+from app.services.ingest_service import IngestService
 
 
 def _build_session() -> Session:
@@ -36,7 +37,8 @@ def test_ingest_route_returns_envelope_validation_and_lineage_links() -> None:
             workflow_run_id="wf-api-1",
             batch_id="batch-api-1",
             schema_version="v1",
-        )
+        ),
+        service=IngestService(),
     )
 
     assert response.envelope["canonical_id"] == "can-api-1"

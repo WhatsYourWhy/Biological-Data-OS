@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
@@ -22,6 +23,20 @@ class InMemoryObjectStorage:
 
     def get_object(self, key: str) -> bytes:
         return self._objects[key][0]
+
+
+class FileSystemObjectStorage:
+    def __init__(self, base_path: str | Path) -> None:
+        self.base_path = Path(base_path)
+        self.base_path.mkdir(parents=True, exist_ok=True)
+
+    def put_object(self, key: str, data: bytes, metadata: dict[str, Any] | None = None) -> None:
+        target = self.base_path / key
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+    def get_object(self, key: str) -> bytes:
+        return (self.base_path / key).read_bytes()
 
 
 class RawArtifact(BaseModel):

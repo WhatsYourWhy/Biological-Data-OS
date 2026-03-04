@@ -2,23 +2,21 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.services.contracts import IngestRequestContract, IngestResponseContract, LineageReferenceContract
 from app.services.errors import CanonicalPromotionBlockedError, ParserFailureError, PolicyCheckFailedError, SchemaUnknownError
 from app.services.ingest_service import IngestService
-from app.services.runtime import lineage_service
+from app.services.runtime import get_ingest_service
 
 router = APIRouter()
 
 
-def _service() -> IngestService:
-    return IngestService(lineage_service=lineage_service)
-
-
 @router.post("/", response_model=IngestResponseContract)
-def create_ingest_job(payload: IngestRequestContract) -> IngestResponseContract:
-    service = _service()
+def create_ingest_job(
+    payload: IngestRequestContract,
+    service: IngestService = Depends(get_ingest_service),
+) -> IngestResponseContract:
     content_bytes = (
         json.dumps(payload.content).encode("utf-8")
         if isinstance(payload.content, dict)

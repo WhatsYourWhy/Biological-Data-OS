@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.services.runtime import lineage_service
+from app.services.lineage_service import LineageService
+from app.services.runtime import get_lineage_service
 
 router = APIRouter()
 
@@ -11,6 +12,7 @@ def list_lineage_events(
     workflow_run_id: str | None = Query(default=None),
     record_type: str | None = Query(default=None),
     record_id: str | None = Query(default=None),
+    lineage_service: LineageService = Depends(get_lineage_service),
 ) -> dict[str, list[dict[str, object]]]:
     if workflow_run_id:
         events = lineage_service.list_events_for_workflow(workflow_run_id)
@@ -28,5 +30,8 @@ def list_lineage_events(
 
 
 @router.get("/audit-export/{workflow_run_id}")
-def export_workflow_audit(workflow_run_id: str) -> dict[str, object]:
+def export_workflow_audit(
+    workflow_run_id: str,
+    lineage_service: LineageService = Depends(get_lineage_service),
+) -> dict[str, object]:
     return lineage_service.export_audit_bundle(workflow_run_id=workflow_run_id)
