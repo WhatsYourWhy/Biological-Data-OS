@@ -41,6 +41,7 @@ def list_semantic_assertions(session: Session = Depends(get_session)) -> dict[st
             canonical_record_id=str(row.canonical_record_id),
             state=row.state,
             validation_outcome=row.validation_outcome,
+            validation_reasons=list(row.validation_stages or []),
             quality_summary={"validation_stages": row.validation_stages},
             provenance_summary={
                 "resolver_version": row.resolver_version,
@@ -52,6 +53,7 @@ def list_semantic_assertions(session: Session = Depends(get_session)) -> dict[st
                 "canonical_record_id": str(row.canonical_record_id),
                 "workflow_run_id": row.evidence.get("workflow_run_id"),
             },
+            version_metadata={"contract_version": "v1", "service_version": "1.0.0"},
         )
         for row in rows
     ]

@@ -4,8 +4,16 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.services.contracts import IngestRequestContract, IngestResponseContract, LineageReferenceContract
-from app.services.errors import CanonicalPromotionBlockedError, ParserFailureError, PolicyCheckFailedError, SchemaUnknownError
+from app.services.contracts import ErrorContract, IngestRequestContract, IngestResponseContract, LineageReferenceContract
+from app.services.errors import (
+    ERROR_CODE_POLICY_DENIAL,
+    ERROR_CODE_UNRESOLVED_MAPPING,
+    ERROR_CODE_VALIDATION_REJECTION,
+    CanonicalPromotionBlockedError,
+    ParserFailureError,
+    PolicyCheckFailedError,
+    SchemaUnknownError,
+)
 from app.services.ingest_service import IngestService
 from app.services.runtime import get_ingest_service
 
@@ -35,9 +43,35 @@ def create_ingest_job(
             schema_version=payload.schema_version,
         )
     except (SchemaUnknownError, ParserFailureError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except (PolicyCheckFailedError, CanonicalPromotionBlockedError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=422,
+            detail=ErrorContract(
+                code=ERROR_CODE_VALIDATION_REJECTION,
+                message="ingest request failed validation",
+                reason_code=str(exc),
+                details={"route": "/ingest/"},
+            ).model_dump(mode="json"),
+        ) from exc
+    except PolicyCheckFailedError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail=ErrorContract(
+                code=ERROR_CODE_POLICY_DENIAL,
+                message="ingest request denied by policy",
+                reason_code=str(exc),
+                details={"route": "/ingest/"},
+            ).model_dump(mode="json"),
+        ) from exc
+    except CanonicalPromotionBlockedError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=ErrorContract(
+                code=ERROR_CODE_UNRESOLVED_MAPPING,
+                message="canonical promotion blocked due to unresolved mapping",
+                reason_code=exc.reason_code,
+                details={"route": "/ingest/"},
+            ).model_dump(mode="json"),
+        ) from exc
 
     lineage_refs: list[LineageReferenceContract] = []
     for event in service.lineage_service.list_events_for_workflow(payload.workflow_run_id):
@@ -58,6 +92,8 @@ def create_ingest_job(
             "canonical_record_id": str(envelope.canonical_record.id),
             "canonical_id": envelope.canonical_record.canonical_id,
         },
+        version_metadata={"contract_version": "v1", "service_version": "1.0.0"},
         validation_outcome=envelope.canonical_record.metadata.get("validation_outcome", "pass"),
+        validation_reasons=list(envelope.canonical_record.metadata.get("validation_reasons", [])),
         lineage_references=lineage_refs,
     )

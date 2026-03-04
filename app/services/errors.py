@@ -2,6 +2,12 @@ class PipelineError(Exception):
     """Base class for workflow pipeline failures."""
 
 
+ERROR_CODE_POLICY_DENIAL = "policy_denial"
+ERROR_CODE_UNRESOLVED_MAPPING = "unresolved_mapping"
+ERROR_CODE_VALIDATION_REJECTION = "validation_rejection"
+ERROR_CODE_REPLAY_DRIFT = "replay_drift"
+
+
 class SchemaUnknownError(PipelineError):
     pass
 

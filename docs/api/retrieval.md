@@ -55,3 +55,5 @@ A complete lineage set requires non-null values for:
 - `workflow_run.run_version`
 
 If any required lineage value is missing, the result is excluded (`no provenance, no result`).
+
+See also: `docs/api/routes_contracts.md` for route-level contract and error payload examples.

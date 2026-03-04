@@ -36,6 +36,16 @@ class WorkflowResult:
     review_task: ReviewTask | None
 
 
+
+
+def _derive_reason_codes(rejected_reason: str | None) -> list[str]:
+    if not rejected_reason:
+        return []
+    if ":" in rejected_reason:
+        return [rejected_reason.split(":", 1)[0]]
+    return [rejected_reason]
+
+
 class PipelineService:
     def __init__(
         self,
@@ -186,7 +196,16 @@ class PipelineService:
                 operation_name="semantic_resolution",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"state": assertion.state.value, "policy": policy_outcome, "validation_outcome": (assertion.canonicalized_value or assertion.inferred_value or {}).get("validation_outcome", "quarantined" if assertion.state == SemanticState.BLOCKED else "review_required" if assertion.state == SemanticState.REJECTED else "pass"), "causation_id": causation_id},
+                metadata={
+                    "state": assertion.state.value,
+                    "policy": policy_outcome,
+                    "validation_outcome": (assertion.canonicalized_value or assertion.inferred_value or {}).get(
+                        "validation_outcome",
+                        "quarantined" if assertion.state == SemanticState.BLOCKED else "review_required" if assertion.state == SemanticState.REJECTED else "pass",
+                    ),
+                    "reason_codes": _derive_reason_codes(assertion.rejected_reason),
+                    "causation_id": causation_id,
+                },
             )
             self.observability_service.record_semantic_result(rejected_reason=assertion.rejected_reason)
             self.trust_plane.append_event(
@@ -249,7 +268,7 @@ class PipelineService:
                     operation_name="pipeline_service",
                     operation_version="1.0.0",
                     workflow_run_id=workflow_run_id,
-                    metadata={"reason": assertion.rejected_reason, "causation_id": causation_id},
+                    metadata={"reason": assertion.rejected_reason, "reason_codes": _derive_reason_codes(assertion.rejected_reason), "causation_id": causation_id},
                 )
                 raise UnresolvedSemanticMappingError(assertion.rejected_reason or "unresolved mapping")
 

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.persistence.repositories.source_repository import SourceRepository
 from app.policy import PolicyEvaluator
-from app.services.contracts import SourcePayloadContract, SourceSummaryContract
+from app.services.errors import ERROR_CODE_POLICY_DENIAL
+from app.services.contracts import ErrorContract, SourcePayloadContract, SourceSummaryContract
 
 router = APIRouter()
 
@@ -44,7 +45,15 @@ def create_source(
 ) -> SourceSummaryContract:
     decision = PolicyEvaluator().evaluate_ingest_access(source_metadata={**payload.metadata, "source": payload.name, "actor": actor})
     if not decision.allowed:
-        raise HTTPException(status_code=403, detail=decision.to_dict())
+        raise HTTPException(
+            status_code=403,
+            detail=ErrorContract(
+                code=ERROR_CODE_POLICY_DENIAL,
+                message="source mutation denied by policy",
+                reason_code=decision.reason_code.value,
+                details={"route": "/sources/", "actor": actor},
+            ).model_dump(mode="json"),
+        )
 
     repo = _repo(session)
     try:
@@ -88,7 +97,15 @@ def update_source(
 ) -> SourceSummaryContract:
     decision = PolicyEvaluator().evaluate_ingest_access(source_metadata={**payload.metadata, "source": payload.name, "actor": actor})
     if not decision.allowed:
-        raise HTTPException(status_code=403, detail=decision.to_dict())
+        raise HTTPException(
+            status_code=403,
+            detail=ErrorContract(
+                code=ERROR_CODE_POLICY_DENIAL,
+                message="source mutation denied by policy",
+                reason_code=decision.reason_code.value,
+                details={"route": f"/sources/{source_id}", "actor": actor},
+            ).model_dump(mode="json"),
+        )
 
     repo = _repo(session)
     try:
@@ -120,7 +137,15 @@ def update_source(
 def delete_source(source_id: UUID, session: Session = Depends(get_session), actor: str = Query(default="source-admin")) -> dict[str, object]:
     decision = PolicyEvaluator().evaluate_ingest_access(source_metadata={"source": str(source_id), "actor": actor})
     if not decision.allowed:
-        raise HTTPException(status_code=403, detail=decision.to_dict())
+        raise HTTPException(
+            status_code=403,
+            detail=ErrorContract(
+                code=ERROR_CODE_POLICY_DENIAL,
+                message="source deletion denied by policy",
+                reason_code=decision.reason_code.value,
+                details={"route": f"/sources/{source_id}", "actor": actor},
+            ).model_dump(mode="json"),
+        )
 
     deleted = _repo(session).delete_source_system(source_id)
     if not deleted:
