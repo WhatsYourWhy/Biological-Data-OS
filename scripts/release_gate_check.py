@@ -112,12 +112,10 @@ def check_bug_gate(backlog: Path) -> list[str]:
         if not status_is_open:
             continue
 
-        waiver = row.get("Waiver", "").strip().lower()
-        if "approved" not in waiver:
-            bug_id = row.get("Bug ID", "UNKNOWN")
-            failures.append(
-                f"{bug_id} is {row.get('Status', 'Open')} with severity {row.get('Severity', 'P1')} and has no explicit approved waiver."
-            )
+        bug_id = row.get("Bug ID", "UNKNOWN")
+        failures.append(
+            f"{bug_id} is {row.get('Status', 'Open')} with severity {row.get('Severity', 'P1')}; release promotion is blocked until all P0/P1 issues are closed."
+        )
     return failures
 
 

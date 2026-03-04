@@ -128,7 +128,11 @@ class ReviewService:
             task = self.runtime_repository.get_task(task_id)
             if task is None:
                 raise KeyError(task_id)
-            resolved = task.model_copy(update={"status": ReviewStatus.RESOLVED, "resolution_note": note})
+            if task.status is not ReviewStatus.OPEN:
+                raise ValueError(f"invalid_review_transition:{task.status.value}->resolved")
+
+            target_status = ReviewStatus.REJECTED if decision == "rejected" else ReviewStatus.RESOLVED
+            resolved = task.model_copy(update={"status": target_status, "resolution_note": note})
             self.runtime_repository.save_task(resolved)
             self.runtime_repository.save_decision(
                 ReviewDecisionRecord(task_id=task_id, decision=decision, actor=actor, note=note)
