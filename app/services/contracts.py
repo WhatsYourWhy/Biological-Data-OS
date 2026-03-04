@@ -103,7 +103,9 @@ class IngestResponseContract(BaseModel):
 
     status: str
     envelope: dict[str, Any]
+    version_metadata: dict[str, str] = Field(default_factory=dict)
     validation_outcome: str
+    validation_reasons: list[str] = Field(default_factory=list)
     lineage_references: list[LineageReferenceContract] = Field(default_factory=list)
 
 
@@ -121,9 +123,11 @@ class CanonicalRecordSummaryContract(BaseModel):
     record_id: str
     version: VersionSummaryContract
     validation_outcome: str
+    validation_reasons: list[str] = Field(default_factory=list)
     quality_summary: dict[str, Any] = Field(default_factory=dict)
     provenance_summary: dict[str, Any] = Field(default_factory=dict)
     lineage_links: dict[str, Any] = Field(default_factory=dict)
+    version_metadata: dict[str, str] = Field(default_factory=dict)
 
 
 class SemanticAssertionSummaryContract(BaseModel):
@@ -134,9 +138,11 @@ class SemanticAssertionSummaryContract(BaseModel):
     canonical_record_id: str
     state: str
     validation_outcome: str
+    validation_reasons: list[str] = Field(default_factory=list)
     quality_summary: dict[str, Any] = Field(default_factory=dict)
     provenance_summary: dict[str, Any] = Field(default_factory=dict)
     lineage_links: dict[str, Any] = Field(default_factory=dict)
+    version_metadata: dict[str, str] = Field(default_factory=dict)
 
 
 class SourcePayloadContract(BaseModel):
@@ -156,3 +162,12 @@ class SourceSummaryContract(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
     created_at: str
     updated_at: str
+
+
+class ErrorContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    message: str
+    reason_code: str
+    details: dict[str, Any] = Field(default_factory=dict)

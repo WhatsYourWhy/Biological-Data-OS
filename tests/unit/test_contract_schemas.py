@@ -9,6 +9,7 @@ from app.domain.common import RecordReference
 from app.services.contracts import CanonicalRecordContract, SemanticAssertionContract
 from app.services.contracts import (
     CanonicalRecordSummaryContract,
+    ErrorContract,
     IngestResponseContract,
     LineageReferenceContract,
     SemanticAssertionSummaryContract,
@@ -74,7 +75,9 @@ def test_api_response_contracts_expose_validation_versions_and_lineage_fields() 
     ingest_response = IngestResponseContract(
         status="queued",
         envelope={"canonical_id": "can-1"},
+        version_metadata={"contract_version": "v1", "service_version": "1.0.0"},
         validation_outcome="pass",
+        validation_reasons=[],
         lineage_references=[
             LineageReferenceContract(event_name="canonical_record.created", record_type="canonical", record_id="abc")
         ],
@@ -87,9 +90,11 @@ def test_api_response_contracts_expose_validation_versions_and_lineage_fields() 
         record_id="rid-1",
         version=VersionSummaryContract(current=2, latest_seen=2),
         validation_outcome="pass_with_warnings",
+        validation_reasons=["value_outside_reference_range"],
         quality_summary={"missing_fields": []},
         provenance_summary={"resolver_version": "resolver-2"},
         lineage_links={"workflow_run_id": "wf-22"},
+        version_metadata={"contract_version": "v1", "service_version": "1.0.0"},
     )
     assert canonical_summary.version.current == 2
 
@@ -99,8 +104,22 @@ def test_api_response_contracts_expose_validation_versions_and_lineage_fields() 
         canonical_record_id="rid-1",
         state=SemanticState.CANONICALIZED.value,
         validation_outcome="pass",
+        validation_reasons=[],
         quality_summary={"validation_stages": []},
         provenance_summary={"ontology_version": "loinc-2026-01"},
         lineage_links={"canonical_record_id": "rid-1"},
+        version_metadata={"contract_version": "v1", "service_version": "1.0.0"},
     )
     assert assertion_summary.assertion_version == 3
+
+
+def test_typed_error_contract_captures_reason_codes() -> None:
+    error = ErrorContract(
+        code="validation_rejection",
+        message="ingest request failed validation",
+        reason_code="unsupported_schema:v2",
+        details={"route": "/ingest/"},
+    )
+
+    assert error.code == "validation_rejection"
+    assert error.reason_code.startswith("unsupported_schema")

@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.services.contracts import ErrorContract
+from app.services.errors import ERROR_CODE_VALIDATION_REJECTION
 from app.services.lineage_service import LineageService
 from app.services.runtime import get_lineage_service
 
@@ -19,7 +21,15 @@ def list_lineage_events(
     elif record_type and record_id:
         events = lineage_service.list_events_for_entity(record_type=record_type, record_id=record_id)
     elif record_type or record_id:
-        raise HTTPException(status_code=400, detail="record_type_and_record_id_required_together")
+        raise HTTPException(
+            status_code=400,
+            detail=ErrorContract(
+                code=ERROR_CODE_VALIDATION_REJECTION,
+                message="lineage query parameters are invalid",
+                reason_code="record_type_and_record_id_required_together",
+                details={"route": "/lineage/"},
+            ).model_dump(mode="json"),
+        )
     else:
         events = lineage_service.list_events(event_prefix=event_prefix)
 

@@ -40,6 +40,7 @@ def list_canonical_records(session: Session = Depends(get_session)) -> dict[str,
             record_id=str(row.id),
             version=VersionSummaryContract(current=row.record_version, latest_seen=row.record_version),
             validation_outcome=row.validation_outcome,
+            validation_reasons=list(row.validation_stages or []),
             quality_summary=row.quality_flags,
             provenance_summary={
                 "resolver_version": row.resolver_version,
@@ -51,6 +52,7 @@ def list_canonical_records(session: Session = Depends(get_session)) -> dict[str,
                 "workflow_run_id": row.evidence.get("workflow_run_id"),
                 "transform_run_id": row.evidence.get("transform_run_id"),
             },
+            version_metadata={"contract_version": "v1", "service_version": "1.0.0"},
         )
         for row in rows
     ]

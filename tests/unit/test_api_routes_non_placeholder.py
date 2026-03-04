@@ -42,6 +42,7 @@ def test_ingest_route_returns_envelope_validation_and_lineage_links() -> None:
     )
 
     assert response.envelope["canonical_id"] == "can-api-1"
+    assert response.version_metadata["contract_version"] == "v1"
     assert response.validation_outcome in {"pass", "rejected", "pass_with_warnings"}
     assert any(link.event_name == "canonical_record.created" for link in response.lineage_references)
 
@@ -98,6 +99,7 @@ def test_canonical_and_semantic_routes_return_version_quality_and_lineage_metada
 
     assert semantic_payload.assertion_version == 1
     assert semantic_payload.validation_outcome == "pass"
+    assert semantic_payload.version_metadata["service_version"] == "1.0.0"
     assert semantic_payload.provenance_summary["ontology_version"] == "loinc-2026-01"
 
 
@@ -132,6 +134,7 @@ def test_sources_route_exposes_crud_and_policy_check() -> None:
     deleted = delete_source(UUID(created.id), session=session, actor="owner")
 
     assert denied is not None
+    assert denied.detail["code"] == "policy_denial"
     assert updated.description == "LIMS active"
     assert len(listed) == 1
     assert deleted["deleted"] is True
