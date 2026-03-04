@@ -1,4 +1,4 @@
-from app.api.lineage import list_lineage_events
+from app.api.routes.lineage import list_lineage_events
 from app.services.lineage_service import LineageService
 
 

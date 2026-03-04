@@ -13,6 +13,25 @@ class SemanticArtifactService:
     def __init__(self, repository: SemanticArtifactRepository) -> None:
         self.repository = repository
 
+    def _create_artifact_version(
+        self,
+        *,
+        artifact_type: str,
+        artifact_name: str,
+        version: str,
+        activation_status: str,
+        compatibility_notes: str | None,
+        metadata: dict | None,
+    ):
+        return self.repository.create_artifact_version(
+            artifact_type=artifact_type,
+            artifact_name=artifact_name,
+            version=version,
+            activation_status=activation_status,
+            compatibility_notes=compatibility_notes,
+            metadata=metadata,
+        )
+
     def register_ontology_snapshot(
         self,
         *,
@@ -25,7 +44,7 @@ class SemanticArtifactService:
         metadata: dict | None = None,
         snapshot_metadata: dict | None = None,
     ) -> dict:
-        artifact_version = self.repository.create_artifact_version(
+        artifact_version = self._create_artifact_version(
             artifact_type="ontology_snapshot",
             artifact_name=artifact_name,
             version=version,
@@ -51,7 +70,7 @@ class SemanticArtifactService:
         compatibility_notes: str | None = None,
         metadata: dict | None = None,
     ) -> dict:
-        artifact_version = self.repository.create_artifact_version(
+        artifact_version = self._create_artifact_version(
             artifact_type="alias_table",
             artifact_name=artifact_name,
             version=version,
@@ -72,7 +91,7 @@ class SemanticArtifactService:
         compatibility_notes: str | None = None,
         metadata: dict | None = None,
     ) -> dict:
-        artifact_version = self.repository.create_artifact_version(
+        artifact_version = self._create_artifact_version(
             artifact_type="crosswalk_table",
             artifact_name=artifact_name,
             version=version,
@@ -94,7 +113,7 @@ class SemanticArtifactService:
         compatibility_notes: str | None = None,
         metadata: dict | None = None,
     ) -> dict:
-        artifact_version = self.repository.create_artifact_version(
+        artifact_version = self._create_artifact_version(
             artifact_type="resolver_version",
             artifact_name=artifact_name,
             version=version,
@@ -119,7 +138,7 @@ class SemanticArtifactService:
         compatibility_notes: str | None = None,
         metadata: dict | None = None,
     ) -> dict:
-        artifact_version = self.repository.create_artifact_version(
+        artifact_version = self._create_artifact_version(
             artifact_type="conflict_policy",
             artifact_name=artifact_name,
             version=version,

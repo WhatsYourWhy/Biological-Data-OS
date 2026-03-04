@@ -147,17 +147,17 @@ def test_pipeline_semantic_policy_event_precedes_state_transition() -> None:
     assert policy_idx < state_idx
 
 
-def test_pipeline_semantic_resolution_falls_back_with_metadata_for_legacy_resolver() -> None:
-    class LegacySemanticResolver:
+def test_pipeline_semantic_resolution_passes_source_metadata_to_semantic_resolver() -> None:
+    class MetadataCapturingResolver:
         def __init__(self) -> None:
             self.captured_metadata = None
             self._delegate = SemanticResolutionService()
 
-        def resolve(self, canonical_record, metadata):
-            self.captured_metadata = metadata
-            return self._delegate.resolve(canonical_record, source_metadata=metadata)
+        def resolve(self, canonical_record, *, source_metadata):
+            self.captured_metadata = source_metadata
+            return self._delegate.resolve(canonical_record, source_metadata=source_metadata)
 
-    semantic = LegacySemanticResolver()
+    semantic = MetadataCapturingResolver()
     pipeline = PipelineService(semantic_service=semantic)
     source_metadata = {"source": "lab-legacy", "data_policy_tier": "controlled", "trace_id": "legacy-1"}
 
@@ -173,14 +173,14 @@ def test_pipeline_semantic_resolution_falls_back_with_metadata_for_legacy_resolv
     assert semantic.captured_metadata == source_metadata
 
 
-def test_pipeline_semantic_resolution_fails_closed_for_incompatible_legacy_resolver() -> None:
+def test_pipeline_semantic_resolution_rejects_legacy_resolver_signatures() -> None:
     class IncompatibleLegacyResolver:
         def resolve(self, canonical_record):
             return SemanticResolutionService().resolve(canonical_record)
 
     pipeline = PipelineService(semantic_service=IncompatibleLegacyResolver())
 
-    with pytest.raises(PolicyCheckFailedError, match="semantic_resolution_legacy_resolver_incompatible"):
+    with pytest.raises(TypeError, match="unexpected keyword argument 'source_metadata'"):
         pipeline.run(
             json.dumps({"sample_id": "S-1", "subject_id": "P-1", "analyte": "glucose", "value": 1, "unit": "g/l"}).encode(),
             media_type="application/json",
