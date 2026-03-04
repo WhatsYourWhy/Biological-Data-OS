@@ -44,3 +44,7 @@ class LineageEventTypeError(PipelineError):
 
 class AppendOnlyViolationError(PipelineError):
     pass
+
+
+class IdempotencyConflictError(PipelineError):
+    pass

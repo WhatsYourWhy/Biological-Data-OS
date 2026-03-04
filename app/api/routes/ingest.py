@@ -13,6 +13,7 @@ from app.services.errors import (
     ParserFailureError,
     PolicyCheckFailedError,
     SchemaUnknownError,
+    IdempotencyConflictError,
 )
 from app.services.ingest_service import IngestService
 from app.services.runtime import get_ingest_service
@@ -48,6 +49,16 @@ def create_ingest_job(
             detail=ErrorContract(
                 code=ERROR_CODE_VALIDATION_REJECTION,
                 message="ingest request failed validation",
+                reason_code=str(exc),
+                details={"route": "/ingest/"},
+            ).model_dump(mode="json"),
+        ) from exc
+    except IdempotencyConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=ErrorContract(
+                code=ERROR_CODE_VALIDATION_REJECTION,
+                message="ingest idempotency conflict",
                 reason_code=str(exc),
                 details={"route": "/ingest/"},
             ).model_dump(mode="json"),
