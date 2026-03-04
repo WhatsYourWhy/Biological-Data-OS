@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -300,6 +300,30 @@ def test_observability_captures_latency_hit_quality_and_stale_index() -> None:
     assert event.stale_index_detected is True
 
 
+def test_is_index_stale_handles_timezone_aware_timestamps() -> None:
+    class _ScalarResult:
+        def __init__(self, value):
+            self._value = value
+
+        def scalar_one_or_none(self):
+            return self._value
+
+    class _SessionStub:
+        def __init__(self, value):
+            self._value = value
+
+        def execute(self, _statement):
+            return _ScalarResult(self._value)
+
+    aware_now = datetime.now(timezone(timedelta(hours=-5)))
+    service = RetrievalService(
+        _SessionStub(aware_now),
+        max_index_staleness=timedelta(minutes=30),
+    )
+
+    assert service._is_index_stale() is False
+
+
 def test_semantic_search_honors_actor_role_for_policy_redaction() -> None:
     session = build_session()
     seed_data(session)
@@ -343,3 +367,4 @@ def test_semantic_search_returns_latest_canonical_version_only() -> None:
     assert len(result.records) == 1
     assert result.records[0]["record_version"] == 2
     assert result.records[0]["payload"]["value"] == 4.2
+

@@ -406,7 +406,8 @@ class RetrievalService:
         latest_update = self.session.execute(select(func.max(SemanticAssertionModel.updated_at))).scalar_one_or_none()
         if latest_update is None:
             return False
-        return datetime.now(UTC) - latest_update.replace(tzinfo=UTC) > self.max_index_staleness
+        latest_update_utc = latest_update.replace(tzinfo=UTC) if latest_update.tzinfo is None else latest_update.astimezone(UTC)
+        return datetime.now(UTC) - latest_update_utc > self.max_index_staleness
 
     def _finalize(
         self,
