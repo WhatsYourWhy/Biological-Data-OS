@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
 
 jobs:
   validation-suite:
@@ -86,3 +88,15 @@ jobs:
           python -m pip install -e '.[dev]'
       - name: Enforce documentation + critical bug gates
         run: python scripts/release_gate_check.py --version v0.1.0 --skip-tests
+
+  release-tag-signoff-gate:
+    name: Release Tag Sign-off Gate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate sign-off completeness for tagged release
+        run: python scripts/release_gate_check.py --version ${{ github.ref_name }} --skip-tests

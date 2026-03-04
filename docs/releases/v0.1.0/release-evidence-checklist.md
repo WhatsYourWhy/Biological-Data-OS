@@ -1,0 +1,6 @@
+# Release Evidence Checklist — v0.1.0
+
+- [x] [Validation summary](./validation-summary.md)
+- [x] [Trust-plane validation](./trust-plane-validation.md)
+- [x] [Migration verification](./migration-verification.md)
+- [x] [Release sign-off](./sign-off.md)

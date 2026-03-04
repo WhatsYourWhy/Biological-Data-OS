@@ -63,10 +63,12 @@ REQUIRED_EVIDENCE_FILES = [
     "migration-verification.md",
     "trust-plane-validation.md",
     "bug-waivers.md",
+    "release-evidence-checklist.md",
     "sign-off.md",
 ]
 
 OPEN_STATUS_MARKERS = {"open", "in progress", "todo", "blocked", "reopened"}
+PLACEHOLDER_MARKERS = {"tbd", "pending"}
 
 
 def run_command(cmd: list[str]) -> tuple[int, str]:
@@ -137,6 +139,47 @@ def check_doc_completeness(version: str) -> list[str]:
     return failures
 
 
+def check_signoff_completeness(version: str) -> list[str]:
+    signoff_path = ROOT / "docs" / "releases" / version / "sign-off.md"
+    if not signoff_path.exists():
+        return [f"Missing release evidence file: docs/releases/{version}/sign-off.md"]
+
+    failures: list[str] = []
+    rows = parse_markdown_table(signoff_path)
+    if not rows:
+        return [f"Sign-off table missing or malformed: {signoff_path.relative_to(ROOT)}"]
+
+    for row in rows:
+        role = row.get("Role", "Unknown role")
+        owner = row.get("Owner", "").strip()
+        decision = row.get("Decision (Approve / Block)", "").strip()
+        date = row.get("Date", "").strip()
+
+        if not owner or owner.lower() in PLACEHOLDER_MARKERS:
+            failures.append(f"{role}: unresolved approver in sign-off (Owner='{owner or '<empty>'}').")
+
+        if not decision:
+            failures.append(f"{role}: empty decision in sign-off.")
+        elif decision.lower() in PLACEHOLDER_MARKERS:
+            failures.append(f"{role}: unresolved decision in sign-off (Decision='{decision}').")
+
+        if not date or date.lower() in PLACEHOLDER_MARKERS:
+            failures.append(f"{role}: unresolved timestamp in sign-off (Date='{date or '<empty>'}').")
+
+    signoff_text = signoff_path.read_text(encoding="utf-8")
+    match = re.search(r"Final go/no-go:\s*(.+?)\.", signoff_text, flags=re.IGNORECASE)
+    if not match:
+        failures.append("Final go/no-go decision is missing from sign-off.")
+    else:
+        final_decision = match.group(1).strip()
+        if not final_decision or final_decision.lower() in PLACEHOLDER_MARKERS:
+            failures.append(
+                f"Final go/no-go is unresolved in sign-off (Decision='{final_decision or '<empty>'}')."
+            )
+
+    return failures
+
+
 def extract_pass_count(output: str) -> int:
     match = re.search(r"(\d+)\s+passed", output)
     return int(match.group(1)) if match else 0
@@ -174,6 +217,7 @@ def main() -> int:
             failures.extend(check_command_group(group_name, cmds))
 
     failures.extend(check_doc_completeness(args.version))
+    failures.extend(check_signoff_completeness(args.version))
     failures.extend(check_bug_gate(ROOT / "docs" / "bug_backlog.md"))
 
     if failures:
