@@ -16,3 +16,4 @@ def test_api_route_prefixes_cover_required_domains() -> None:
     assert "/lineage/audit-export/{workflow_run_id}" in paths
     assert "/workflows/" in paths
     assert "/workflows/semantic/staleness/by-object-kind" in paths
+    assert "/ready" in paths
