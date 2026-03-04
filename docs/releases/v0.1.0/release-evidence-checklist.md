@@ -4,3 +4,4 @@
 - [x] [Trust-plane validation](./trust-plane-validation.md)
 - [x] [Migration verification](./migration-verification.md)
 - [x] [Release sign-off](./sign-off.md)
+- [x] [Architecture health report](./architecture-health-report.md)

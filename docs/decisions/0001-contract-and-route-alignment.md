@@ -8,15 +8,15 @@ The implementation had two route module locations for `review` and `lineage` (`a
 
 ## Decision
 - Consolidate executable route handlers under `app/api/routes/*` and make `app/api/router.py` source all route modules from that package.
-- Keep lightweight compatibility wrappers in `app/api/review.py` and `app/api/lineage.py` to avoid breaking internal imports.
+- Remove legacy compatibility wrappers in `app/api/review.py` and `app/api/lineage.py` now that no internal callsites depend on them.
 - Preserve existing semantic lifecycle including `blocked` as an explicit state for policy and unresolved mapping hard-fail scenarios.
 
 ## Rationale
 - Aligns route registration with domain route module convention.
 - Reduces risk of behavior drift from duplicate route handlers.
-- Maintains backward compatibility while enabling gradual cleanup.
+- Completes route consolidation and removes dead import paths that can hide drift.
 
 ## Migration impact
 - No external API path changes.
-- Internal imports of `app.api.review` / `app.api.lineage` continue to work.
-- Future cleanup can remove wrappers after all internal callsites import from `app.api.routes`.
+- Internal imports must use `app.api.routes.review` / `app.api.routes.lineage`.
+- Wrapper modules were removed as part of this release hardening.
