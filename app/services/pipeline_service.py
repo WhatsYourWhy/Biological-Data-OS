@@ -8,6 +8,7 @@ from app.domain.enums import SemanticState
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
 from app.services.errors import UnresolvedSemanticMappingError
+from app.services.escalation_service import EscalationTriggerService
 from app.services.ingest_service import IngestEnvelope, IngestService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
@@ -41,12 +42,14 @@ class PipelineService:
         review_service: ReviewService | None = None,
         lineage_service=None,
         trust_plane: TrustPlaneGateway | None = None,
+        escalation_service: EscalationTriggerService | None = None,
     ) -> None:
         self.trust_plane = trust_plane or TrustPlaneGateway(lineage_service=lineage_service)
         self.lineage_service = self.trust_plane.lineage_service
         self.ingest_service = ingest_service or IngestService(trust_plane=self.trust_plane)
         self.semantic_service = semantic_service or SemanticResolutionService(trust_plane=self.trust_plane)
         self.review_service = review_service or ReviewService(trust_plane=self.trust_plane)
+        self.escalation_service = escalation_service or EscalationTriggerService()
 
     def run(
         self,
@@ -100,11 +103,40 @@ class PipelineService:
                 metadata={"state": assertion.state.value, "policy": policy_outcome, "validation_outcome": (assertion.canonicalized_value or assertion.inferred_value or {}).get("validation_outcome", "quarantined" if assertion.state == SemanticState.BLOCKED else "review_required" if assertion.state == SemanticState.REJECTED else "pass"), "causation_id": causation_id},
             )
 
-            if assertion.state == SemanticState.REJECTED and review_task is not None:
+            escalation = self.escalation_service.assess(
+                assertion=assertion,
+                canonical_payload=envelope.canonical_record.canonical_payload,
+                source_metadata=source_metadata,
+            )
+            self.review_service.track_workflow_escalation(escalated=escalation.escalated)
+            self.trust_plane.append_event(
+                "workflow_run.escalation_evaluated",
+                operation_name="pipeline_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={
+                    "escalated": escalation.escalated,
+                    "reason_codes": escalation.reason_codes,
+                    "candidate_evidence": escalation.candidate_evidence,
+                    "causation_id": causation_id,
+                },
+            )
+
+            should_open_escalation_review = escalation.escalated and review_task is None and assertion.state != SemanticState.BLOCKED
+            if should_open_escalation_review:
+                review_task = ReviewTask(
+                    semantic_assertion_ref=assertion.id,
+                    priority=escalation.priority,
+                    reason=f"escalation_trigger:{','.join(escalation.reason_codes)}",
+                )
+
+            if review_task is not None and assertion.state != SemanticState.BLOCKED:
                 review_task = self.review_service.open_task(
                     semantic_assertion_ref=assertion.id,
                     reason=review_task.reason,
                     priority=review_task.priority,
+                    reason_codes=escalation.reason_codes,
+                    candidate_evidence=escalation.candidate_evidence,
                     workflow_run_id=workflow_run_id,
                 )
 
