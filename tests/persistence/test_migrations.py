@@ -28,11 +28,13 @@ def test_migration_chain_is_linear_and_ordered() -> None:
         "0002_performance_indexes",
         "0003_semantic_artifact_versioning_and_diff_audit",
         "0004_semantic_dependency_mapping_and_staleness",
+        "0005_validation_pipeline_outcomes",
     ]
     assert ordered[0].down_revision is None
     assert ordered[1].down_revision == ordered[0].revision
     assert ordered[2].down_revision == ordered[1].revision
     assert ordered[3].down_revision == ordered[2].revision
+    assert ordered[4].down_revision == ordered[3].revision
 
 
 def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
@@ -46,10 +48,10 @@ def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
     assert "semantic_assertions" in inspector.get_table_names()
 
     semantic_columns = {column["name"] for column in inspector.get_columns("semantic_assertions")}
-    assert {"assertion_id", "assertion_version", "ontology_version", "event_version"}.issubset(semantic_columns)
+    assert {"assertion_id", "assertion_version", "ontology_version", "event_version", "validation_outcome"}.issubset(semantic_columns)
 
     canonical_columns = {column["name"] for column in inspector.get_columns("canonical_records")}
-    assert {"canonical_schema_version", "resolver_version", "rule_version", "event_version"}.issubset(canonical_columns)
+    assert {"canonical_schema_version", "resolver_version", "rule_version", "event_version", "validation_outcome"}.issubset(canonical_columns)
 
     assert "semantic_artifact_versions" in inspector.get_table_names()
     semantic_artifact_columns = {column["name"] for column in inspector.get_columns("semantic_artifact_versions")}

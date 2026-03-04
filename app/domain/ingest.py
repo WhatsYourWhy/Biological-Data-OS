@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.domain.common import TimestampedModel
-from app.domain.enums import RecordType
+from app.domain.enums import RecordType, ValidationOutcome
 
 
 class IngestRecord(TimestampedModel):
@@ -15,3 +15,4 @@ class IngestRecord(TimestampedModel):
     normalized_payload: dict[str, Any]
     ingestion_batch_id: str
     schema_version: str = "v1"
+    validation_outcome: ValidationOutcome = ValidationOutcome.PASS

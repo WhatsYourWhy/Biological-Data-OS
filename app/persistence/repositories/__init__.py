@@ -5,6 +5,7 @@ from app.persistence.repositories.review_repository import ReviewRepository
 from app.persistence.repositories.semantic_repository import SemanticRepository
 from app.persistence.repositories.semantic_artifact_repository import SemanticArtifactRepository
 from app.persistence.repositories.source_repository import SourceRepository
+from app.persistence.repositories.validation_dashboard_repository import ValidationDashboardRepository
 from app.persistence.repositories.workflow_repository import WorkflowRepository
 
 __all__ = [
@@ -15,5 +16,6 @@ __all__ = [
     "SemanticRepository",
     "SemanticArtifactRepository",
     "SourceRepository",
+    "ValidationDashboardRepository",
     "WorkflowRepository",
 ]

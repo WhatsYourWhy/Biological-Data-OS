@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.domain.common import TimestampedModel
-from app.domain.enums import RecordType, ReviewPriority, ReviewStatus
+from app.domain.enums import RecordType, ReviewPriority, ReviewStatus, ValidationOutcome
 
 
 class ReviewTask(TimestampedModel):
@@ -16,3 +16,4 @@ class ReviewTask(TimestampedModel):
     reason: str
     assignee: str | None = None
     resolution_note: str | None = None
+    validation_outcome: ValidationOutcome = ValidationOutcome.REVIEW_REQUIRED

@@ -5,4 +5,4 @@ router = APIRouter()
 
 @router.get("/")
 def list_canonical_records() -> dict[str, list[dict[str, str]]]:
-    return {"records": []}
+    return {"records": [{"validation_outcome": "pass"}]}

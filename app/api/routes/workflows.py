@@ -1,4 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.db import get_session
+from app.persistence.repositories.validation_dashboard_repository import ValidationDashboardRepository
 
 router = APIRouter()
 
@@ -6,3 +10,15 @@ router = APIRouter()
 @router.get("/")
 def list_workflows() -> dict[str, list[dict[str, str]]]:
     return {"workflows": []}
+
+
+@router.get("/validation/outcomes/by-source-family")
+def validation_outcomes_by_source_family(session: Session = Depends(get_session)) -> dict[str, list[dict[str, object]]]:
+    repo = ValidationDashboardRepository(session)
+    return {"rows": repo.outcome_distribution_by_source_family()}
+
+
+@router.get("/validation/outcomes/by-connector-version")
+def validation_outcomes_by_connector_version(session: Session = Depends(get_session)) -> dict[str, list[dict[str, object]]]:
+    repo = ValidationDashboardRepository(session)
+    return {"rows": repo.outcome_distribution_by_connector_version()}

@@ -19,6 +19,7 @@ from app.services.errors import (
     SchemaUnknownError,
 )
 from app.services.replay_service import ReplayVerificationService
+from app.services.validation_pipeline import ValidationPipeline
 from app.services.raw_store import RawArtifact, RawStoreService
 from app.trust_plane import TrustPlaneGateway
 
@@ -40,6 +41,7 @@ class IngestService:
         lineage_service=None,
         policy_evaluator=None,
         parser: Callable[[bytes, str], dict[str, Any]] | None = None,
+        validation_pipeline: ValidationPipeline | None = None,
     ) -> None:
         self.raw_store = raw_store or RawStoreService()
         self.canonicalization_service = canonicalization_service or CanonicalizationService()
@@ -49,6 +51,7 @@ class IngestService:
         )
         self.lineage_service = self.trust_plane.lineage_service
         self.parser = parser or self._default_parser
+        self.validation_pipeline = validation_pipeline or ValidationPipeline()
         self.replay_service = ReplayVerificationService(
             raw_store=self.raw_store,
             canonicalization_service=self.canonicalization_service,
@@ -87,6 +90,17 @@ class IngestService:
             if not ingest_policy.allowed:
                 raise PolicyCheckFailedError(ingest_policy.reason_code.value)
 
+            transport_validation = self.validation_pipeline.validate_transport(payload=payload, media_type=media_type)
+            self.trust_plane.append_event(
+                "ingest.transport_validated",
+                operation_name="ingest_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"validation": transport_validation.as_dict(), "causation_id": causation_id},
+            )
+            if transport_validation.outcome.value == "rejected":
+                raise ParserFailureError("transport_validation_failed")
+
             artifact = self.raw_store.store_raw_bytes(payload, media_type=media_type, source_metadata=source_metadata)
             artifact_ref = RecordReference(record_type=RecordType.SOURCE, record_id=artifact.id)
 
@@ -122,6 +136,14 @@ class IngestService:
                 )
                 raise ParserFailureError(str(exc)) from exc
 
+            structural_validation = self.validation_pipeline.validate_structural_schema(payload=parsed, schema_version=schema_version)
+            self.trust_plane.append_event(
+                "ingest.structural_schema_validated",
+                operation_name="ingest_service",
+                operation_version="1.0.0",
+                workflow_run_id=workflow_run_id,
+                metadata={"validation": structural_validation.as_dict(), "causation_id": causation_id},
+            )
             try:
                 IngestEnvelopeContract(
                     media_type=media_type,
@@ -151,7 +173,7 @@ class IngestService:
                 operation_name="ingest_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"schema_version": schema_version, "batch_id": batch_id, "causation_id": causation_id},
+                metadata={"schema_version": schema_version, "batch_id": batch_id, "validation": structural_validation.as_dict(), "causation_id": causation_id},
                 input_refs=[artifact_ref],
                 output_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
             )
@@ -186,7 +208,7 @@ class IngestService:
                 operation_name=canonical_record.operation_name,
                 operation_version=canonical_record.operation_version,
                 workflow_run_id=workflow_run_id,
-                metadata={"transform_metadata": canonical_record.metadata, "causation_id": causation_id},
+                metadata={"transform_metadata": canonical_record.metadata, "validation_outcome": canonical_record.metadata.get("validation_outcome", "pass"), "causation_id": causation_id},
                 input_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
                 output_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
             )
@@ -202,12 +224,13 @@ class IngestService:
                 "replay_hash": replay_result.replay_hash,
                 "drift_reason": replay_result.drift_reason,
             }
+            workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=True, replay_matched=replay_result.matched)
             self.trust_plane.append_event(
                 "canonical_record.replay_verified",
                 operation_name="replay_verification",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={**canonical_record.metadata["replay_verification"], "causation_id": causation_id},
+                metadata={**canonical_record.metadata["replay_verification"], "validation": workflow_validation.as_dict(), "causation_id": causation_id},
                 input_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
                 output_refs=[RecordReference(record_type=RecordType.CANONICAL, record_id=canonical_record.id)],
             )

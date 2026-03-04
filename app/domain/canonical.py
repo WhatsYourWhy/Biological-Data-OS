@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.domain.common import OperationProvenance, RecordReference, TimestampedModel
-from app.domain.enums import RecordType
+from app.domain.enums import RecordType, ValidationOutcome
 
 
 class CanonicalRecord(TimestampedModel):
@@ -19,6 +19,7 @@ class CanonicalRecord(TimestampedModel):
     operation_version: str
     workflow_run_id: str
     metadata: dict[str, Any] = Field(default_factory=dict)
+    validation_outcome: ValidationOutcome = ValidationOutcome.PASS
     input_refs: list[RecordReference] = Field(default_factory=list)
     output_refs: list[RecordReference] = Field(default_factory=list)
 

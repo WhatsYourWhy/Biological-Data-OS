@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.domain.enums import ValidationOutcome
 from app.persistence.models import IngestModel
 from app.persistence.repositories._validation import require_non_empty
 
@@ -19,6 +20,8 @@ class IngestRepository:
         ingestion_batch_id: str,
         schema_version: str,
         normalized_payload: dict,
+        validation_outcome: ValidationOutcome = ValidationOutcome.PASS,
+        validation_stages: list[dict] | None = None,
         event_version: int = 1,
     ) -> IngestModel:
         ingest = IngestModel(
@@ -26,6 +29,8 @@ class IngestRepository:
             ingestion_batch_id=ingestion_batch_id,
             schema_version=require_non_empty(schema_version, field_name="schema_version"),
             normalized_payload=normalized_payload,
+            validation_outcome=validation_outcome.value,
+            validation_stages=validation_stages or [],
             event_version=event_version,
         )
         self.session.add(ingest)

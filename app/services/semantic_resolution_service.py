@@ -5,11 +5,12 @@ from functools import lru_cache
 from typing import Any
 
 from app.domain.canonical import CanonicalRecord
-from app.domain.enums import ReviewPriority, SemanticState
+from app.domain.enums import ReviewPriority, SemanticState, ValidationOutcome
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
 from app.rules import RuleEngine, RuleSpec, normalize_aliases
 from app.services.contracts import SemanticAssertionContract
+from app.services.validation_pipeline import ValidationPipeline
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -22,6 +23,7 @@ class SemanticResolutionService:
         ranked_mapper: Callable[[dict[str, Any]], list[str]] | None = None,
         policy_evaluator=None,
         trust_plane: TrustPlaneGateway | None = None,
+        validation_pipeline: ValidationPipeline | None = None,
     ) -> None:
         self.term_index = term_index or {
             "glucose": ["LOINC:2345-7"],
@@ -32,6 +34,7 @@ class SemanticResolutionService:
         )
         self.ranked_mapper = ranked_mapper or (lambda _payload: [])
         self.trust_plane = trust_plane or TrustPlaneGateway(policy_evaluator=policy_evaluator)
+        self.validation_pipeline = validation_pipeline or ValidationPipeline()
 
     @lru_cache(maxsize=512)
     def _deterministic_candidates(self, analyte: str) -> tuple[str, ...]:
@@ -52,6 +55,12 @@ class SemanticResolutionService:
         analyte = str(transformed.get("analyte", "")).strip().lower()
 
         policy_decision = self.trust_plane.evaluate_semantic_resolution(confidence=1.0)
+        candidates = self._deterministic_candidates(analyte)
+        semantic_validation = self.validation_pipeline.validate_semantic_resolvability(
+            analyte=analyte,
+            candidate_count=len(candidates),
+        )
+
         if not policy_decision.allowed:
             reason = f"policy_blocked:{policy_decision.reason_code.value}"
             assertion = SemanticAssertion(
@@ -59,18 +68,24 @@ class SemanticResolutionService:
                 state=SemanticState.BLOCKED,
                 asserted_value=canonical_record.canonical_payload,
                 rejected_reason=reason,
+                validation_outcome=ValidationOutcome.REJECTED,
             )
             self._validate_contract(assertion)
             return assertion, None
 
-        # Deterministic-first path.
-        candidates = self._deterministic_candidates(analyte)
         if len(candidates) == 1:
             assertion = SemanticAssertion(
                 canonical_record_ref=canonical_record.id,
                 state=SemanticState.CANONICALIZED,
                 asserted_value=canonical_record.canonical_payload,
-                canonicalized_value={**transformed, "semantic_code": candidates[0], "policy": policy_decision.to_dict()},
+                validation_outcome=ValidationOutcome.PASS,
+                canonicalized_value={
+                    **transformed,
+                    "semantic_code": candidates[0],
+                    "policy": policy_decision.to_dict(),
+                    "validation_outcome": semantic_validation.outcome.value,
+                    "validation_stages": [semantic_validation.as_dict()],
+                },
             )
             self._validate_contract(assertion)
             return assertion, None
@@ -82,23 +97,31 @@ class SemanticResolutionService:
                 state=SemanticState.REJECTED,
                 asserted_value=canonical_record.canonical_payload,
                 rejected_reason=reason,
+                validation_outcome=ValidationOutcome.REVIEW_REQUIRED,
             )
             self._validate_contract(assertion)
             review_task = ReviewTask(
                 semantic_assertion_ref=assertion.id,
                 priority=ReviewPriority.HIGH,
                 reason=reason,
+                validation_outcome=ValidationOutcome.REVIEW_REQUIRED,
             )
             return assertion, review_task
 
-        # Ranked/inferred mapping is attempted only after deterministic rules are exhausted.
         ranked_candidates = self.ranked_mapper(transformed)
         if ranked_candidates:
             assertion = SemanticAssertion(
                 canonical_record_ref=canonical_record.id,
                 state=SemanticState.INFERRED,
                 asserted_value=canonical_record.canonical_payload,
-                inferred_value={**transformed, "semantic_code": ranked_candidates[0], "policy": policy_decision.to_dict()},
+                validation_outcome=ValidationOutcome.PASS_WITH_WARNINGS,
+                inferred_value={
+                    **transformed,
+                    "semantic_code": ranked_candidates[0],
+                    "policy": policy_decision.to_dict(),
+                    "validation_outcome": semantic_validation.outcome.value,
+                    "validation_stages": [semantic_validation.as_dict()],
+                },
             )
             self._validate_contract(assertion)
             return assertion, None
@@ -109,6 +132,7 @@ class SemanticResolutionService:
             state=SemanticState.BLOCKED,
             asserted_value=canonical_record.canonical_payload,
             rejected_reason=reason,
+            validation_outcome=ValidationOutcome.QUARANTINED,
         )
         self._validate_contract(assertion)
         return assertion, None

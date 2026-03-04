@@ -31,3 +31,19 @@ class ReviewPriority(StrEnum):
     MEDIUM = "medium"
     HIGH = "high"
     CRITICAL = "critical"
+
+
+class ValidationOutcome(StrEnum):
+    PASS = "pass"
+    PASS_WITH_WARNINGS = "pass_with_warnings"
+    QUARANTINED = "quarantined"
+    REJECTED = "rejected"
+    REVIEW_REQUIRED = "review_required"
+
+
+class ValidationStage(StrEnum):
+    TRANSPORT = "transport"
+    STRUCTURAL_SCHEMA = "structural_schema"
+    CANONICAL_VALIDITY = "canonical_validity"
+    SEMANTIC_RESOLVABILITY = "semantic_resolvability"
+    WORKFLOW_FITNESS = "workflow_fitness"

@@ -18,6 +18,7 @@ from app.rules import (
     normalize_units,
 )
 from app.services.errors import CanonicalPromotionBlockedError
+from app.services.validation_pipeline import ValidationPipeline
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -27,6 +28,7 @@ class CanonicalizationService:
         rule_engine: RuleEngine | None = None,
         policy_evaluator=None,
         trust_plane: TrustPlaneGateway | None = None,
+        validation_pipeline: ValidationPipeline | None = None,
     ) -> None:
         self.rule_engine = rule_engine or RuleEngine(
             rules=[
@@ -37,6 +39,7 @@ class CanonicalizationService:
             ]
         )
         self.trust_plane = trust_plane or TrustPlaneGateway(policy_evaluator=policy_evaluator)
+        self.validation_pipeline = validation_pipeline or ValidationPipeline()
         self._transform_fingerprint = self._build_transform_fingerprint()
 
     def canonicalize(
@@ -48,11 +51,13 @@ class CanonicalizationService:
         input_artifact_hash: str = "unknown",
     ) -> CanonicalRecord:
         result = self.rule_engine.run(ingest_record.normalized_payload)
+        canonical_validation = self.validation_pipeline.validate_canonical_validity(canonical_payload=result.payload)
         policy_decision = self.trust_plane.evaluate_canonical_promotion(
             canonical_payload=result.payload,
             confidence=1.0,
             allow_regulated_output=bool(result.payload.get("allow_regulated_output", False)),
         )
+        workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=policy_decision.allowed)
         if not policy_decision.allowed:
             raise CanonicalPromotionBlockedError(policy_decision.reason_code.value)
 
@@ -68,6 +73,8 @@ class CanonicalizationService:
                 "input_artifact_hash": input_artifact_hash,
                 "transform_function_id": "canonicalization.rule_engine.run",
                 "transform_version": self._transform_fingerprint,
+                "validation_outcome": canonical_validation.outcome.value,
+                "validation_stages": [canonical_validation.as_dict(), workflow_validation.as_dict()],
                 "policy_decisions": [policy_decision.to_dict()],
                 "runtime_context": self._runtime_context(),
                 "rule_execution": [entry.__dict__ for entry in result.executed_rules],
