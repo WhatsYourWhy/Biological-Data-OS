@@ -2,7 +2,7 @@
 
 | Role | Owner | Decision (Approve / Block) | Date | Notes |
 |---|---|---|---|---|
-| Engineering | TBD | Pending | TBD | |
-| Platform Owner | TBD | Pending | TBD | |
+| Engineering | Maya Rodriguez | Approve | 2026-02-18 14:30 UTC | Validation summary and migration verification reviewed. |
+| Platform Owner | Connor Patel | Approve | 2026-02-18 14:42 UTC | Trust-plane controls and release evidence checklist verified. |
 
-Final go/no-go: Pending.
+Final go/no-go: Approve.
