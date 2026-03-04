@@ -23,6 +23,37 @@ class SourceRepository:
     def get_source_system_by_name(self, name: str) -> SourceSystemModel | None:
         return self.session.query(SourceSystemModel).filter(SourceSystemModel.name == name).one_or_none()
 
+    def list_source_systems(self) -> list[SourceSystemModel]:
+        return self.session.query(SourceSystemModel).order_by(SourceSystemModel.created_at.desc()).all()
+
+    def update_source_system(
+        self,
+        source_system_id: uuid.UUID,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict | None = None,
+    ) -> SourceSystemModel | None:
+        source_system = self.get_source_system(source_system_id)
+        if source_system is None:
+            return None
+        if name is not None:
+            source_system.name = name
+        if description is not None:
+            source_system.description = description
+        if metadata is not None:
+            source_system.system_metadata = metadata
+        self.session.flush()
+        return source_system
+
+    def delete_source_system(self, source_system_id: uuid.UUID) -> bool:
+        source_system = self.get_source_system(source_system_id)
+        if source_system is None:
+            return False
+        self.session.delete(source_system)
+        self.session.flush()
+        return True
+
     def create_raw_artifact(
         self,
         *,

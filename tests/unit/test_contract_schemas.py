@@ -7,6 +7,13 @@ from app.domain.enums import RecordType, SemanticState
 from app.domain.lineage import LineageEvent
 from app.domain.common import RecordReference
 from app.services.contracts import CanonicalRecordContract, SemanticAssertionContract
+from app.services.contracts import (
+    CanonicalRecordSummaryContract,
+    IngestResponseContract,
+    LineageReferenceContract,
+    SemanticAssertionSummaryContract,
+    VersionSummaryContract,
+)
 
 
 def test_canonical_record_contract_accepts_required_schema() -> None:
@@ -61,3 +68,39 @@ def test_lineage_event_envelope_captures_operation_provenance() -> None:
     assert event.provenance is not None
     assert event.provenance.operation_name == "resolve_semantics"
     assert event.workflow_run_id == "wf-1"
+
+
+def test_api_response_contracts_expose_validation_versions_and_lineage_fields() -> None:
+    ingest_response = IngestResponseContract(
+        status="queued",
+        envelope={"canonical_id": "can-1"},
+        validation_outcome="pass",
+        lineage_references=[
+            LineageReferenceContract(event_name="canonical_record.created", record_type="canonical", record_id="abc")
+        ],
+    )
+    assert ingest_response.validation_outcome == "pass"
+    assert ingest_response.lineage_references[0].event_name == "canonical_record.created"
+
+    canonical_summary = CanonicalRecordSummaryContract(
+        canonical_id="can-1",
+        record_id="rid-1",
+        version=VersionSummaryContract(current=2, latest_seen=2),
+        validation_outcome="pass_with_warnings",
+        quality_summary={"missing_fields": []},
+        provenance_summary={"resolver_version": "resolver-2"},
+        lineage_links={"workflow_run_id": "wf-22"},
+    )
+    assert canonical_summary.version.current == 2
+
+    assertion_summary = SemanticAssertionSummaryContract(
+        assertion_id="assertion-1",
+        assertion_version=3,
+        canonical_record_id="rid-1",
+        state=SemanticState.CANONICALIZED.value,
+        validation_outcome="pass",
+        quality_summary={"validation_stages": []},
+        provenance_summary={"ontology_version": "loinc-2026-01"},
+        lineage_links={"canonical_record_id": "rid-1"},
+    )
+    assert assertion_summary.assertion_version == 3
