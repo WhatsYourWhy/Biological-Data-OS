@@ -53,3 +53,31 @@ def test_review_resolution_policy_actor_validation() -> None:
 
     with pytest.raises(PolicyCheckFailedError):
         service.resolve_task(task.id, actor="analyst:1", decision="approved")
+
+
+def test_ingest_access_policy_denied_for_cross_tenant() -> None:
+    service = IngestService()
+
+    with pytest.raises(PolicyCheckFailedError, match="tenant_mismatch"):
+        service.ingest(
+            json.dumps({"sample_id": "S-8", "subject_id": "P-8", "analyte": "glucose", "value": 1, "unit": "g/l"}).encode(),
+            media_type="application/json",
+            source_metadata={"source": "lab-a", "tenant_id": "tenant-a", "actor": "user:1", "actor_tenant_id": "tenant-b"},
+            canonical_id="can-8",
+            workflow_run_id="wf-policy-cross-tenant",
+            batch_id="batch-1",
+        )
+
+
+def test_review_resolution_context_denied_for_unrecognized_tier() -> None:
+    service = ReviewService()
+    task = service.open_task(semantic_assertion_ref=UUID("11111111-1111-1111-1111-111111111111"), reason="manual")
+
+    with pytest.raises(PolicyCheckFailedError, match="context_of_use_denied"):
+        service.resolve_task(
+            task.id,
+            actor="reviewer:1",
+            decision="approved",
+            tenant_id="tenant-a",
+            data_policy_tier="sensitive",
+        )

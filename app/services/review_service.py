@@ -15,6 +15,7 @@ from app.services.errors import PolicyCheckFailedError
 from app.services.lineage_service import LineageService
 from app.services.validation_pipeline import ValidationPipeline
 from app.services.observability_service import ObservabilityService
+from app.policy import PolicyContext
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -55,6 +56,8 @@ class ReviewService:
         reason_codes: list[str] | None = None,
         candidate_evidence: list[dict] | None = None,
         workflow_run_id: str = "manual",
+        tenant_id: str = "default",
+        data_policy_tier: str = "controlled",
     ) -> ReviewTask:
         ReviewTaskContract(semantic_assertion_ref=semantic_assertion_ref, reason=reason, priority=priority)
         with self.trust_plane.enforce_completeness(action="review.open_task"):
@@ -92,6 +95,8 @@ class ReviewService:
         decision: str,
         note: str | None = None,
         workflow_run_id: str = "manual",
+        tenant_id: str = "default",
+        data_policy_tier: str = "controlled",
     ) -> ReviewTask:
         if decision == "rejected":
             completeness_action = "review.reject_task"
@@ -100,7 +105,16 @@ class ReviewService:
         else:
             completeness_action = "review.resolve_task"
         with self.trust_plane.enforce_completeness(action=completeness_action):
-            policy_decision = self.trust_plane.evaluate_review_resolution(actor=actor, decision=decision)
+            policy_decision = self.trust_plane.evaluate_review_resolution(
+                actor=actor,
+                decision=decision,
+                context=PolicyContext(
+                    tenant_id=tenant_id,
+                    data_policy_tier=data_policy_tier,
+                    context_of_use="review_resolution",
+                    actor_id=actor,
+                ),
+            )
             self.trust_plane.append_event(
                 "policy.review_resolution.evaluated",
                 operation_name="policy_evaluator",

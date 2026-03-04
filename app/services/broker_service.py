@@ -4,6 +4,9 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any, Protocol
 
+from app.policy import PolicyContext as TrustPolicyContext
+from app.trust_plane import TrustPlaneGateway
+
 
 class DataTier(IntEnum):
     PUBLIC = 0
@@ -16,6 +19,7 @@ class BrokerQuery:
     tenant_id: str
     actor_id: str
     data_tier: DataTier
+    context_of_use: str = "retrieval"
     limit: int = 25
     structured_filters: dict[str, Any] = field(default_factory=dict)
     semantic_query: str | None = None
@@ -38,6 +42,7 @@ class PolicyContext:
     tenant_id: str
     actor_id: str
     requested_data_tier: DataTier
+    context_of_use: str = "retrieval"
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,7 @@ class PolicyDecision:
     allowed: bool
     reason: str | None = None
     filtered_fields: list[str] = field(default_factory=list)
+    provenance: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -53,6 +59,7 @@ class BrokerEnvelope:
     evidence_links: dict[str, list[str]]
     confidence_metadata: dict[str, dict[str, float | int | list[str]]]
     policy_filtered_fields: dict[str, list[str]]
+    policy_decisions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
 
 class MetadataStore(Protocol):
@@ -86,10 +93,16 @@ class TenantTierPolicyHook:
         allowed_tenants: set[str] | None = None,
         max_data_tier_by_tenant: dict[str, DataTier] | None = None,
         restricted_fields: set[str] | None = None,
+        trust_plane: TrustPlaneGateway | None = None,
     ) -> None:
         self.allowed_tenants = allowed_tenants or set()
         self.max_data_tier_by_tenant = max_data_tier_by_tenant or {}
         self.restricted_fields = restricted_fields or {"subject_id", "national_id", "ssn"}
+        self.trust_plane = trust_plane or TrustPlaneGateway()
+
+    @staticmethod
+    def _tier_name(tier: DataTier) -> str:
+        return {DataTier.PUBLIC: "public", DataTier.INTERNAL: "controlled", DataTier.RESTRICTED: "phi"}[tier]
 
     def evaluate_request(self, *, context: PolicyContext) -> PolicyDecision:
         if self.allowed_tenants and context.tenant_id not in self.allowed_tenants:
@@ -101,13 +114,50 @@ class TenantTierPolicyHook:
                 allowed=False,
                 reason=f"data_tier_exceeds_limit:{context.requested_data_tier.name.lower()}>{max_tier.name.lower()}",
             )
-        return PolicyDecision(allowed=True)
+
+        trust_context = TrustPolicyContext(
+            tenant_id=context.tenant_id,
+            data_policy_tier=self._tier_name(context.requested_data_tier),
+            context_of_use=context.context_of_use,
+            actor_id=context.actor_id,
+        )
+        trust_decision = self.trust_plane.evaluate_retrieval_access(
+            context=trust_context,
+            resource_tenant_id=context.tenant_id,
+        )
+        return PolicyDecision(
+            allowed=trust_decision.allowed,
+            reason=None if trust_decision.allowed else trust_decision.reason_code.value,
+            provenance=trust_decision.to_dict().get("provenance"),
+        )
 
     def evaluate_result(self, *, context: PolicyContext, result: BrokerResultItem) -> PolicyDecision:
+        trust_context = TrustPolicyContext(
+            tenant_id=context.tenant_id,
+            data_policy_tier=self._tier_name(context.requested_data_tier),
+            context_of_use=context.context_of_use,
+            actor_id=context.actor_id,
+        )
+        resource_tenant_id = str(result.payload.get("tenant_id", context.tenant_id))
+        trust_decision = self.trust_plane.evaluate_retrieval_access(
+            context=trust_context,
+            resource_tenant_id=resource_tenant_id,
+        )
+        if not trust_decision.allowed:
+            return PolicyDecision(
+                allowed=False,
+                reason=trust_decision.reason_code.value,
+                provenance=trust_decision.to_dict().get("provenance"),
+            )
+
         if context.requested_data_tier < DataTier.RESTRICTED:
             filtered_fields = sorted(set(result.payload.keys()).intersection(self.restricted_fields))
-            return PolicyDecision(allowed=True, filtered_fields=filtered_fields)
-        return PolicyDecision(allowed=True)
+            return PolicyDecision(
+                allowed=True,
+                filtered_fields=filtered_fields,
+                provenance=trust_decision.to_dict().get("provenance"),
+            )
+        return PolicyDecision(allowed=True, provenance=trust_decision.to_dict().get("provenance"))
 
 
 class BrokerService:
@@ -131,6 +181,7 @@ class BrokerService:
             tenant_id=request.tenant_id,
             actor_id=request.actor_id,
             requested_data_tier=request.data_tier,
+            context_of_use=request.context_of_use,
         )
         request_decision = self.policy_hook.evaluate_request(context=context)
         if not request_decision.allowed:
@@ -146,6 +197,7 @@ class BrokerService:
                     }
                 },
                 policy_filtered_fields={"request": [request_decision.reason or "policy_denied"]},
+                policy_decisions={"request": [request_decision.provenance or {"reason": request_decision.reason or "policy_denied"}]},
             )
 
         planned_results = self._decompose_and_collect(request)
@@ -159,10 +211,12 @@ class BrokerService:
         evidence: dict[str, list[str]] = {}
         confidence: dict[str, dict[str, float | int | list[str]]] = {}
         policy_filtered_fields: dict[str, list[str]] = {}
+        policy_decisions: dict[str, list[dict[str, Any]]] = {}
 
         for idx, item in enumerate(ranked_results, start=1):
             decided = self.policy_hook.evaluate_result(context=context, result=item)
             if not decided.allowed:
+                policy_decisions[item.record_id] = [decided.provenance or {"reason": decided.reason or "policy_denied"}]
                 continue
 
             payload = dict(item.payload)
@@ -178,12 +232,14 @@ class BrokerService:
                 "sources": item.sources,
             }
             policy_filtered_fields[item.record_id] = decided.filtered_fields
+            policy_decisions[item.record_id] = [decided.provenance or {}]
 
         return BrokerEnvelope(
             result_set=response,
             evidence_links=evidence,
             confidence_metadata=confidence,
             policy_filtered_fields=policy_filtered_fields,
+            policy_decisions=policy_decisions,
         )
 
     def _decompose_and_collect(self, request: BrokerQuery) -> dict[str, BrokerResultItem]:

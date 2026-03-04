@@ -9,12 +9,13 @@ from typing import Any
 from app.domain.enums import SemanticState
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
-from app.services.errors import UnresolvedSemanticMappingError
+from app.services.errors import PolicyCheckFailedError, UnresolvedSemanticMappingError
 from app.services.escalation_service import EscalationTriggerService
 from app.services.ingest_service import IngestEnvelope, IngestService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
 from app.services.observability_service import ObservabilityService
+from app.policy import PolicyContext
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -70,6 +71,24 @@ class PipelineService:
         semantic_timeout_seconds: float | None = None,
     ) -> WorkflowResult:
         self.observability_service.record_workflow_start()
+        workflow_policy = self.trust_plane.evaluate_workflow_mount(
+            context=PolicyContext(
+                tenant_id=str(source_metadata.get("tenant_id", "default")),
+                data_policy_tier=str(source_metadata.get("data_policy_tier", "controlled")),
+                context_of_use="workflow_mount",
+                actor_id=str(source_metadata.get("actor", "workflow:system")),
+            )
+        )
+        self.trust_plane.append_event(
+            "policy.workflow_mount.evaluated",
+            operation_name="policy_evaluator",
+            operation_version="1.0.0",
+            workflow_run_id=workflow_run_id,
+            metadata={"decision": workflow_policy.to_dict()},
+        )
+        if not workflow_policy.allowed:
+            raise PolicyCheckFailedError(workflow_policy.reason_code.value)
+
         envelope = self.ingest_service.ingest(
             payload,
             media_type=media_type,
@@ -122,10 +141,10 @@ class PipelineService:
         with ctx:
             started = perf_counter()
             if semantic_timeout_seconds is None:
-                assertion, review_task = self.semantic_service.resolve(envelope.canonical_record)
+                assertion, review_task = self.semantic_service.resolve(envelope.canonical_record, source_metadata=source_metadata)
             else:
                 with ThreadPoolExecutor(max_workers=1) as executor:
-                    future = executor.submit(self.semantic_service.resolve, envelope.canonical_record)
+                    future = executor.submit(self.semantic_service.resolve, envelope.canonical_record, source_metadata=source_metadata)
                     try:
                         assertion, review_task = future.result(timeout=semantic_timeout_seconds)
                     except FutureTimeoutError as exc:

@@ -21,6 +21,7 @@ from app.services.errors import (
 from app.services.replay_service import ReplayVerificationService
 from app.services.validation_pipeline import ValidationPipeline
 from app.services.raw_store import RawArtifact, RawStoreService
+from app.policy import PolicyContext
 from app.trust_plane import TrustPlaneGateway
 from app.services.observability_service import ObservabilityService
 
@@ -83,7 +84,15 @@ class IngestService:
                 workflow_run_id=workflow_run_id,
                 metadata={"canonical_id": canonical_id, "causation_id": causation_id},
             )
-            ingest_policy = self.trust_plane.evaluate_ingest_access(source_metadata=source_metadata)
+            ingest_policy = self.trust_plane.evaluate_ingest_access(
+                source_metadata=source_metadata,
+                context=PolicyContext(
+                    tenant_id=str(source_metadata.get("actor_tenant_id", source_metadata.get("tenant_id", "default"))),
+                    data_policy_tier=str(source_metadata.get("data_policy_tier", "public")),
+                    context_of_use="ingest",
+                    actor_id=str(source_metadata.get("actor", "ingest:system")),
+                ),
+            )
             self.trust_plane.append_event(
                 "policy.ingest_access.evaluated",
                 operation_name="policy_evaluator",

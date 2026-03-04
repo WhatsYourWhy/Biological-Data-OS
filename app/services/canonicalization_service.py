@@ -19,6 +19,7 @@ from app.rules import (
 )
 from app.services.errors import CanonicalPromotionBlockedError
 from app.services.validation_pipeline import ValidationPipeline
+from app.policy import PolicyContext
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -56,6 +57,11 @@ class CanonicalizationService:
             canonical_payload=result.payload,
             confidence=1.0,
             allow_regulated_output=bool(result.payload.get("allow_regulated_output", False)),
+            context=PolicyContext(
+                tenant_id=str(result.payload.get("tenant_id", ingest_record.normalized_payload.get("tenant_id", "default"))),
+                data_policy_tier=str(result.payload.get("data_policy_tier", ingest_record.normalized_payload.get("data_policy_tier", "controlled"))),
+                context_of_use="ingest",
+            ),
         )
         workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=policy_decision.allowed)
         if not policy_decision.allowed:

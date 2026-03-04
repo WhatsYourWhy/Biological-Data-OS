@@ -22,6 +22,7 @@ class DenyCanonicalPolicy:
             allowed=False,
             reason_code=PolicyReasonCode.REGULATED_OUTPUT_RESTRICTED,
             details={"reason": "test"},
+            provenance={"decision_id": "test", "evaluated_at": "now", "policy_version": "test", "inputs": {}},
         )
 
 
@@ -34,6 +35,7 @@ class DenySemanticPolicy:
             allowed=False,
             reason_code=PolicyReasonCode.CONFIDENCE_BELOW_THRESHOLD,
             details={"confidence": 0.0},
+            provenance={"decision_id": "test", "evaluated_at": "now", "policy_version": "test", "inputs": {}},
         )
 
 
@@ -46,6 +48,7 @@ class DenyReviewPolicy:
             allowed=False,
             reason_code=PolicyReasonCode.REVIEW_ACTOR_UNAUTHORIZED,
             details={"actor": "bad"},
+            provenance={"decision_id": "test", "evaluated_at": "now", "policy_version": "test", "inputs": {}},
         )
 
 
