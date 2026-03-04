@@ -134,7 +134,10 @@ class PipelineService:
         except TypeError as exc:
             if "unexpected keyword argument 'source_metadata'" not in str(exc):
                 raise
-            return self.semantic_service.resolve(canonical_record)
+            try:
+                return self.semantic_service.resolve(canonical_record, source_metadata)
+            except TypeError as positional_exc:
+                raise PolicyCheckFailedError("semantic_resolution_legacy_resolver_incompatible") from positional_exc
 
     def _run_semantic_phase(
         self,
