@@ -28,6 +28,7 @@ VALIDATION_COMMAND_GROUPS = {
             "-q",
             "tests/unit/test_contract_schemas.py",
             "tests/unit/test_api_route_coverage.py",
+            "tests/unit/test_readiness_route.py",
         ],
     ],
     "policy_lineage": [
