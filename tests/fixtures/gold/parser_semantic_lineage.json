@@ -1,0 +1,127 @@
+{
+  "dataset": "gold",
+  "version_lock": {
+    "canonical_rules": [
+      {
+        "name": "normalize_aliases",
+        "version": "1.0.0"
+      },
+      {
+        "name": "normalize_units",
+        "version": "1.0.0"
+      },
+      {
+        "name": "apply_canonical_forms",
+        "version": "1.0.0"
+      },
+      {
+        "name": "apply_validations",
+        "version": "1.0.0"
+      }
+    ],
+    "semantic_rules": [
+      {
+        "name": "normalize_aliases",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "gold_glucose_alias_and_unit_normalization",
+      "input": {
+        "payload": {
+          "sample_id": "G-001",
+          "subject_id": "P-101",
+          "analyte": "Glu",
+          "value": 100,
+          "unit": "mg/dl"
+        },
+        "media_type": "application/json",
+        "source_metadata": {
+          "source": "gold-lab-a"
+        }
+      },
+      "expected": {
+        "canonical_output": {
+          "sample_id": "G-001",
+          "subject_id": "P-101",
+          "analyte": "glucose",
+          "value": 1.0,
+          "unit": "g/l",
+          "canonical_code": "lab.glucose.g/l",
+          "validation_issues": [],
+          "is_valid": true
+        },
+        "semantic_state": "canonicalized",
+        "lineage_edges": [
+          [
+            "workflow_run.started",
+            "raw_artifact.stored"
+          ],
+          [
+            "raw_artifact.stored",
+            "canonical_record.created"
+          ],
+          [
+            "canonical_record.created",
+            "semantic_assertion.created"
+          ],
+          [
+            "workflow_run.completed",
+            "semantic_assertion.created"
+          ]
+        ],
+        "duplicate_detection": {
+          "rerun_same_payload_reuses_raw_artifact": true
+        }
+      }
+    },
+    {
+      "id": "gold_crp_ambiguity_creates_review",
+      "input": {
+        "payload": {
+          "sample_id": "G-002",
+          "subject_id": "P-102",
+          "analyte": "crp",
+          "value": 5.2,
+          "unit": "mg/l"
+        },
+        "media_type": "application/json",
+        "source_metadata": {
+          "source": "gold-lab-b"
+        }
+      },
+      "expected": {
+        "canonical_output": {
+          "sample_id": "G-002",
+          "subject_id": "P-102",
+          "analyte": "crp",
+          "value": 5.2,
+          "unit": "mg/l",
+          "canonical_code": "lab.crp.mg/l",
+          "validation_issues": [],
+          "is_valid": true
+        },
+        "semantic_state": "rejected",
+        "lineage_edges": [
+          [
+            "workflow_run.started",
+            "canonical_record.created"
+          ],
+          [
+            "canonical_record.created",
+            "semantic_assertion.created"
+          ],
+          [
+            "semantic_assertion.created",
+            "review_task.opened"
+          ]
+        ],
+        "duplicate_detection": {
+          "rerun_same_payload_reuses_raw_artifact": false
+        }
+      }
+    }
+  ]
+}

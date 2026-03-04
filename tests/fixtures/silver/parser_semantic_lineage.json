@@ -1,0 +1,96 @@
+{
+  "dataset": "silver",
+  "version_lock": {
+    "canonical_rules": [
+      {
+        "name": "normalize_aliases",
+        "version": "1.0.0"
+      },
+      {
+        "name": "normalize_units",
+        "version": "1.0.0"
+      },
+      {
+        "name": "apply_canonical_forms",
+        "version": "1.0.0"
+      },
+      {
+        "name": "apply_validations",
+        "version": "1.0.0"
+      }
+    ],
+    "semantic_rules": [
+      {
+        "name": "normalize_aliases",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "silver_unknown_marker_blocks_semantic_resolution",
+      "input": {
+        "payload": {
+          "sample_id": "S-901",
+          "subject_id": "P-901",
+          "analyte": "unknown-marker",
+          "value": 10,
+          "unit": "mg/l"
+        },
+        "media_type": "application/json",
+        "source_metadata": {
+          "source": "silver-lab-a"
+        }
+      },
+      "expected": {
+        "canonical_output": {
+          "sample_id": "S-901",
+          "subject_id": "P-901",
+          "analyte": "unknown-marker",
+          "value": 10,
+          "unit": "mg/l",
+          "canonical_code": "lab.unknown-marker.mg/l",
+          "validation_issues": [],
+          "is_valid": true
+        },
+        "semantic_state": "blocked",
+        "lineage_edges": [
+          [
+            "workflow_run.started",
+            "canonical_record.created"
+          ],
+          [
+            "canonical_record.created",
+            "workflow_run.blocked"
+          ]
+        ],
+        "expected_error": "unresolved_semantic_mapping:unknown-marker"
+      }
+    },
+    {
+      "id": "silver_invalid_json_parser_failure",
+      "input": {
+        "raw_payload": "{\"sample_id\": \"bad\",",
+        "media_type": "application/json",
+        "source_metadata": {
+          "source": "silver-lab-b"
+        }
+      },
+      "expected": {
+        "canonical_output": null,
+        "semantic_state": "blocked",
+        "lineage_edges": [
+          [
+            "workflow_run.started",
+            "raw_artifact.stored"
+          ],
+          [
+            "raw_artifact.stored",
+            "ingest.parser_failed"
+          ]
+        ],
+        "expected_error": "Expecting property name enclosed in double quotes"
+      }
+    }
+  ]
+}
