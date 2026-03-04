@@ -36,6 +36,9 @@ class ReviewService:
         self.validation_pipeline = validation_pipeline or ValidationPipeline()
         self._tasks: dict[UUID, ReviewTask] = {}
         self._decisions: dict[UUID, ReviewDecision] = {}
+        self._workflow_total = 0
+        self._workflow_escalated = 0
+        self._decision_outcomes: dict[str, int] = {"approved": 0, "rejected": 0}
 
     def open_task(
         self,
@@ -44,6 +47,8 @@ class ReviewService:
         reason: str,
         priority: ReviewPriority = ReviewPriority.MEDIUM,
         assignee: str | None = None,
+        reason_codes: list[str] | None = None,
+        candidate_evidence: list[dict] | None = None,
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
         ReviewTaskContract(semantic_assertion_ref=semantic_assertion_ref, reason=reason, priority=priority)
@@ -51,6 +56,8 @@ class ReviewService:
             task = ReviewTask(
                 semantic_assertion_ref=semantic_assertion_ref,
                 reason=reason,
+                reason_codes=reason_codes or [],
+                candidate_evidence=candidate_evidence or [],
                 priority=priority,
                 assignee=assignee,
                 status=ReviewStatus.OPEN,
@@ -62,7 +69,13 @@ class ReviewService:
                 operation_name="review_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"reason": reason, "priority": priority.value, "validation": review_validation.as_dict()},
+                metadata={
+                    "reason": reason,
+                    "reason_codes": reason_codes or [],
+                    "candidate_evidence": candidate_evidence or [],
+                    "priority": priority.value,
+                    "validation": review_validation.as_dict(),
+                },
             )
             return task
 
@@ -75,7 +88,12 @@ class ReviewService:
         note: str | None = None,
         workflow_run_id: str = "manual",
     ) -> ReviewTask:
-        completeness_action = "review.reject_task" if decision == "rejected" else "review.resolve_task"
+        if decision == "rejected":
+            completeness_action = "review.reject_task"
+        elif decision == "approved":
+            completeness_action = "review.approve_task"
+        else:
+            completeness_action = "review.resolve_task"
         with self.trust_plane.enforce_completeness(action=completeness_action):
             policy_decision = self.trust_plane.evaluate_review_resolution(actor=actor, decision=decision)
             self.trust_plane.append_event(
@@ -92,6 +110,8 @@ class ReviewService:
             resolved = task.model_copy(update={"status": ReviewStatus.RESOLVED, "resolution_note": note})
             self._tasks[task_id] = resolved
             self._decisions[task_id] = ReviewDecision(task_id=task_id, decision=decision, actor=actor, note=note)
+            if decision in self._decision_outcomes:
+                self._decision_outcomes[decision] += 1
             workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=policy_decision.allowed)
             self.trust_plane.append_event(
                 "review_task.resolved",
@@ -118,3 +138,18 @@ class ReviewService:
 
     def get_decision(self, task_id: UUID) -> ReviewDecision | None:
         return self._decisions.get(task_id)
+
+    def track_workflow_escalation(self, *, escalated: bool) -> None:
+        self._workflow_total += 1
+        if escalated:
+            self._workflow_escalated += 1
+
+    def observability_metrics(self) -> dict[str, float | int]:
+        escalation_rate = (self._workflow_escalated / self._workflow_total) if self._workflow_total else 0.0
+        return {
+            "workflow_total": self._workflow_total,
+            "workflow_escalated": self._workflow_escalated,
+            "escalation_rate": escalation_rate,
+            "approved_outcomes": self._decision_outcomes["approved"],
+            "rejected_outcomes": self._decision_outcomes["rejected"],
+        }
