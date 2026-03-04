@@ -15,8 +15,7 @@ from app.services.ingest_service import IngestEnvelope, IngestService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
 from app.services.observability_service import ObservabilityService
-from app.policy import PolicyContext
-from app.trust_plane import TrustPlaneGateway
+from app.trust_plane import PolicyContext, TrustPlaneGateway
 
 
 @dataclass(frozen=True)
@@ -129,6 +128,17 @@ class PipelineService:
                     metadata={"attempt": attempt + 1, "reason": "semantic_timeout"},
                 )
 
+    def _resolve_semantic(self, canonical_record, source_metadata: dict[str, Any]) -> tuple[SemanticAssertion, ReviewTask | None]:
+        try:
+            return self.semantic_service.resolve(canonical_record, source_metadata=source_metadata)
+        except TypeError as exc:
+            if "unexpected keyword argument 'source_metadata'" not in str(exc):
+                raise
+            try:
+                return self.semantic_service.resolve(canonical_record, source_metadata)
+            except TypeError as positional_exc:
+                raise PolicyCheckFailedError("semantic_resolution_legacy_resolver_incompatible") from positional_exc
+
     def _run_semantic_phase(
         self,
         *,
@@ -141,10 +151,10 @@ class PipelineService:
         with ctx:
             started = perf_counter()
             if semantic_timeout_seconds is None:
-                assertion, review_task = self.semantic_service.resolve(envelope.canonical_record, source_metadata=source_metadata)
+                assertion, review_task = self._resolve_semantic(envelope.canonical_record, source_metadata)
             else:
                 with ThreadPoolExecutor(max_workers=1) as executor:
-                    future = executor.submit(self.semantic_service.resolve, envelope.canonical_record, source_metadata=source_metadata)
+                    future = executor.submit(self._resolve_semantic, envelope.canonical_record, source_metadata)
                     try:
                         assertion, review_task = future.result(timeout=semantic_timeout_seconds)
                     except FutureTimeoutError as exc:
