@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-03-04T20:13:11.225611+00:00",
+  "overall_status": "PASS",
+  "metrics": [
+    {
+      "name": "Defect reopen rate",
+      "value": 0.0,
+      "threshold": 0.02,
+      "direction": "max",
+      "unit": "ratio",
+      "passing": true
+    },
+    {
+      "name": "Ingestion reliability",
+      "value": 1.0,
+      "threshold": 0.999,
+      "direction": "min",
+      "unit": "ratio",
+      "passing": true
+    },
+    {
+      "name": "Ambiguity rate",
+      "value": 0.0,
+      "threshold": 0.05,
+      "direction": "max",
+      "unit": "ratio",
+      "passing": true
+    },
+    {
+      "name": "Policy-denial correctness",
+      "value": 1.0,
+      "threshold": 1.0,
+      "direction": "min",
+      "unit": "ratio",
+      "passing": true
+    }
+  ],
+  "observability_snapshot": {
+    "ingest_total": 12,
+    "ingest_durability_verified": 12,
+    "ingest_durability_rate": 1.0,
+    "parser_failures": 0,
+    "parser_failure_rate": 0.0,
+    "canonical_rejections": 0,
+    "canonical_rejection_rate": 0.0,
+    "semantic_total": 12,
+    "ambiguity_rejections": 0,
+    "ambiguity_rate": 0.0,
+    "workflow_total": 12,
+    "workflow_retries": 0,
+    "workflow_retry_rate": 0.0,
+    "workflow_timeouts": 0,
+    "workflow_timeout_rate": 0.0,
+    "agent_escalations": 0,
+    "agent_escalation_rate": 0.0
+  },
+  "policy_denial_test_output": ".....                                                                    [100%]\n5 passed in 0.89s"
+}

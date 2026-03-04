@@ -1,4 +1,4 @@
-name: Architecture Health Report
+name: Weekly Health Report
 
 on:
   schedule:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  architecture-health-report:
+  weekly-health-report:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e '.[dev]'
-      - name: Generate report
-        run: python scripts/architecture_health_report.py
+      - name: Generate weekly health artifacts
+        run: python scripts/weekly_health_report.py
       - name: Upload report artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: architecture-health-report
+          name: weekly-health-report
           path: |
+            docs/reports/weekly_health_latest.md
+            docs/reports/weekly_health_latest.json
             docs/reports/architecture_health_latest.md
             docs/reports/architecture_health_latest.json
+            docs/reports/stability_scorecard_latest.md
+            docs/reports/stability_scorecard_latest.json
