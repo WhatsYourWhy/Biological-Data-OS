@@ -58,12 +58,19 @@ class DependencyMappingPayload(BaseModel):
     object_version: str | None = None
     owner_canonical_id: str | None = None
     status: str = "fresh"
+    input_refs: list[dict] = Field(default_factory=list)
     metadata: dict = Field(default_factory=dict)
 
 
 class RecomputePlanPayload(BaseModel):
     artifact_type: str
     artifact_name: str
+    previous_version: str
+    new_version: str
+
+
+class UpstreamVersionChangePayload(BaseModel):
+    change_domain: str
     previous_version: str
     new_version: str
 
@@ -147,5 +154,13 @@ def create_dependency_mapping(payload: DependencyMappingPayload, session: Sessio
 def create_recompute_plan(payload: RecomputePlanPayload, session: Session = Depends(get_session)) -> dict:
     planner = RecomputePlannerService(SemanticArtifactRepository(session))
     plan = planner.plan_for_semantic_version_change(**payload.model_dump())
+    session.commit()
+    return plan
+
+
+@router.post("/upstream-version-recompute-plan")
+def create_upstream_recompute_plan(payload: UpstreamVersionChangePayload, session: Session = Depends(get_session)) -> dict:
+    planner = RecomputePlannerService(SemanticArtifactRepository(session))
+    plan = planner.plan_for_upstream_version_change(**payload.model_dump())
     session.commit()
     return plan

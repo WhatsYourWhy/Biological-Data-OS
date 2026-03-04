@@ -10,6 +10,7 @@ from app.persistence.models import (
     ResolverVersionModel,
     SemanticArtifactVersionModel,
     SemanticArtifactDependencyModel,
+    SemanticRecomputeJobModel,
     SemanticDiffArtifactModel,
 )
 from app.persistence.repositories._validation import require_non_empty
@@ -136,6 +137,7 @@ class SemanticArtifactRepository:
         owner_canonical_id: str | None = None,
         status: str = "fresh",
         metadata: dict | None = None,
+        input_refs: list[dict] | None = None,
     ) -> SemanticArtifactDependencyModel:
         mapping = SemanticArtifactDependencyModel(
             artifact_version_id=artifact_version_id,
@@ -144,6 +146,7 @@ class SemanticArtifactRepository:
             object_version=object_version,
             owner_canonical_id=owner_canonical_id,
             status=require_non_empty(status, field_name="status"),
+            input_refs=input_refs or [],
             dependency_metadata=metadata or {},
         )
         self.session.add(mapping)
@@ -161,6 +164,16 @@ class SemanticArtifactRepository:
             .all()
         )
 
+    def list_dependency_mappings_for_upstream_change(self) -> list[SemanticArtifactDependencyModel]:
+        return (
+            self.session.query(SemanticArtifactDependencyModel)
+            .order_by(
+                SemanticArtifactDependencyModel.object_kind.asc(),
+                SemanticArtifactDependencyModel.object_ref.asc(),
+            )
+            .all()
+        )
+
     def update_dependency_status(self, *, dependency_id, status: str, stale_reason: str | None = None) -> SemanticArtifactDependencyModel | None:
         dependency = self.session.get(SemanticArtifactDependencyModel, dependency_id)
         if dependency is None:
@@ -169,6 +182,55 @@ class SemanticArtifactRepository:
         dependency.stale_reason = stale_reason
         self.session.flush()
         return dependency
+
+    def create_recompute_job(
+        self,
+        *,
+        object_kind: str,
+        object_ref: str,
+        object_version: str | None,
+        owner_canonical_id: str | None,
+        job_type: str,
+        priority: str,
+        reason: str,
+        audit_trail: list[dict] | None = None,
+    ) -> SemanticRecomputeJobModel:
+        job = SemanticRecomputeJobModel(
+            object_kind=require_non_empty(object_kind, field_name="object_kind"),
+            object_ref=require_non_empty(object_ref, field_name="object_ref"),
+            object_version=object_version,
+            owner_canonical_id=owner_canonical_id,
+            job_type=require_non_empty(job_type, field_name="job_type"),
+            priority=require_non_empty(priority, field_name="priority"),
+            status="queued",
+            reason=require_non_empty(reason, field_name="reason"),
+            audit_trail=audit_trail or [],
+        )
+        self.session.add(job)
+        self.session.flush()
+        return job
+
+    def dependency_staleness_by_object_kind(self) -> list[dict[str, object]]:
+        rows = (
+            self.session.query(
+                SemanticArtifactDependencyModel.object_kind,
+                SemanticArtifactDependencyModel.status,
+                SemanticArtifactDependencyModel.id,
+            )
+            .all()
+        )
+        aggregates: dict[tuple[str, str], int] = {}
+        for object_kind, status, _ in rows:
+            key = (object_kind, status)
+            aggregates[key] = aggregates.get(key, 0) + 1
+        return [
+            {
+                "object_kind": object_kind,
+                "status": status,
+                "count": count,
+            }
+            for (object_kind, status), count in sorted(aggregates.items())
+        ]
 
     def list_stale_dependencies_for_canonical(self, *, canonical_id: str) -> list[SemanticArtifactDependencyModel]:
         return (

@@ -196,6 +196,7 @@ class SemanticArtifactService:
         owner_canonical_id: str | None = None,
         status: str = "fresh",
         metadata: dict | None = None,
+        input_refs: list[dict] | None = None,
     ) -> dict:
         if object_kind not in self.SUPPORTED_DEPENDENCY_OBJECT_KINDS:
             raise ValueError("unsupported_dependency_object_kind")
@@ -216,5 +217,6 @@ class SemanticArtifactService:
             owner_canonical_id=owner_canonical_id,
             status=status,
             metadata=metadata,
+            input_refs=input_refs,
         )
         return {"artifact_version": artifact_version, "dependency": dependency}

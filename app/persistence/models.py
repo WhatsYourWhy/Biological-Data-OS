@@ -317,11 +317,31 @@ class SemanticArtifactDependencyModel(Base):
     owner_canonical_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="fresh")
     stale_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    input_refs: Mapped[list] = mapped_column(JSONBType, default=list, nullable=False)
     dependency_metadata: Mapped[dict] = mapped_column("metadata", JSONBType, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class SemanticRecomputeJobModel(Base):
+    __tablename__ = "semantic_recompute_jobs"
+    __table_args__ = (
+        Index("ix_semantic_recompute_jobs_status_priority", "status", "priority", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUIDType, primary_key=True, default=uuid.uuid4)
+    object_kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    object_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    owner_canonical_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    job_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    priority: Mapped[str] = mapped_column(String(32), nullable=False, default="medium")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    audit_trail: Mapped[list] = mapped_column(JSONBType, default=list, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 @event.listens_for(LineageRecordModel, "before_update")

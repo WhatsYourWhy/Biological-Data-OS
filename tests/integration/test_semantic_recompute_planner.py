@@ -82,6 +82,10 @@ def _assert_affected_object_detection_for_semantic_update(*, artifact_type: str,
         object_ref="feature-store:lab-panel-v1",
         object_version="2026-01-15",
         owner_canonical_id="canonical-semantic-1",
+        input_refs=[
+            {"kind": "canonical_object", "ref": "canonical-semantic-1", "version": "v1"},
+            {"kind": "semantic_artifact", "ref": "lab-semantics", "version": "2026-01"},
+        ],
     )
     artifact_service.map_dependency(
         artifact_type=artifact_type,
@@ -117,6 +121,12 @@ def _assert_affected_object_detection_for_semantic_update(*, artifact_type: str,
     assert stale_statuses[("derived_asset", "feature-store:lab-panel-v1")] == "stale"
     assert stale_statuses[("model_training_snapshot", "risk-model:v3-training")] == "stale"
     assert stale_statuses[("canonical_object", "canonical-semantic-1")] == "fresh"
+    derived_object = [obj for obj in plan["affected_objects"] if obj["object_kind"] == "derived_asset"][0]
+    assert len(derived_object["input_refs"]) == 2
+
+    assert {job["priority"] for job in plan["recompute_jobs"]} == {"high", "medium"}
+    assert len(plan["queued_jobs"]) == 2
+    assert {job["status"] for job in plan["queued_jobs"]} == {"queued"}
 
     retrieval = RetrievalService(session)
     lookup = retrieval.lookup_record(canonical_id="canonical-semantic-1")
@@ -131,3 +141,32 @@ def test_alias_updates_detect_affected_objects_and_emit_recompute_jobs() -> None
 
 def test_crosswalk_updates_detect_affected_objects_and_emit_recompute_jobs() -> None:
     _assert_affected_object_detection_for_semantic_update(artifact_type="crosswalk_table", object_key="crosswalk_table")
+
+
+def test_upstream_version_change_marks_assets_stale_and_queues_jobs() -> None:
+    session = build_session()
+    repository = SemanticArtifactRepository(session)
+    artifact_service = SemanticArtifactService(repository)
+    planner = RecomputePlannerService(repository)
+
+    artifact_service.register_alias_table(
+        artifact_name="lab-semantics",
+        version="2026-01",
+        aliases={"Glu": "glucose"},
+    )
+    artifact_service.map_dependency(
+        artifact_type="alias_table",
+        artifact_name="lab-semantics",
+        version="2026-01",
+        object_kind="derived_asset",
+        object_ref="feature-store:lab-panel-v1",
+    )
+
+    plan = planner.plan_for_upstream_version_change(
+        change_domain="rule",
+        previous_version="rules-v1",
+        new_version="rules-v2",
+    )
+
+    assert plan["stale_count"] == 1
+    assert plan["recompute_jobs"][0]["reason"] == "upstream_rule_version_changed:rules-v1->rules-v2"

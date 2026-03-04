@@ -29,12 +29,14 @@ def test_migration_chain_is_linear_and_ordered() -> None:
         "0003_semantic_artifact_versioning_and_diff_audit",
         "0004_semantic_dependency_mapping_and_staleness",
         "0005_validation_pipeline_outcomes",
+        "0006_recompute_queue_and_input_lineage",
     ]
     assert ordered[0].down_revision is None
     assert ordered[1].down_revision == ordered[0].revision
     assert ordered[2].down_revision == ordered[1].revision
     assert ordered[3].down_revision == ordered[2].revision
     assert ordered[4].down_revision == ordered[3].revision
+    assert ordered[5].down_revision == ordered[4].revision
 
 
 def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
@@ -59,7 +61,11 @@ def test_migration_upgrade_and_downgrade_are_compatible(tmp_path: Path) -> None:
 
     assert "semantic_artifact_dependencies" in inspector.get_table_names()
     dependency_columns = {column["name"] for column in inspector.get_columns("semantic_artifact_dependencies")}
-    assert {"object_kind", "object_ref", "status", "owner_canonical_id", "metadata"}.issubset(dependency_columns)
+    assert {"object_kind", "object_ref", "status", "owner_canonical_id", "metadata", "input_refs"}.issubset(
+        dependency_columns
+    )
+
+    assert "semantic_recompute_jobs" in inspector.get_table_names()
 
     command.downgrade(config, "base")
     downgraded = inspect(create_engine(config.get_main_option("sqlalchemy.url"), future=True))

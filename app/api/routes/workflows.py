@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.persistence.repositories.validation_dashboard_repository import ValidationDashboardRepository
+from app.persistence.repositories.semantic_artifact_repository import SemanticArtifactRepository
 from app.services.runtime import pipeline_service
 
 router = APIRouter()
@@ -23,6 +24,12 @@ def validation_outcomes_by_source_family(session: Session = Depends(get_session)
 def validation_outcomes_by_connector_version(session: Session = Depends(get_session)) -> dict[str, list[dict[str, object]]]:
     repo = ValidationDashboardRepository(session)
     return {"rows": repo.outcome_distribution_by_connector_version()}
+
+
+@router.get("/semantic/staleness/by-object-kind")
+def semantic_staleness_by_object_kind(session: Session = Depends(get_session)) -> dict[str, list[dict[str, object]]]:
+    repo = SemanticArtifactRepository(session)
+    return {"rows": repo.dependency_staleness_by_object_kind()}
 
 
 @router.get("/observability")
