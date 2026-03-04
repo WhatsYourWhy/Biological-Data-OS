@@ -51,9 +51,9 @@ def test_pipeline_timeout_and_retries_are_recorded() -> None:
 
     original_resolve = pipeline.semantic_service.resolve
 
-    def slow_resolve(_record):
+    def slow_resolve(_record, source_metadata=None):
         time.sleep(0.05)
-        return original_resolve(_record)
+        return original_resolve(_record, source_metadata=source_metadata)
 
     pipeline.semantic_service.resolve = slow_resolve  # type: ignore[method-assign]
 
