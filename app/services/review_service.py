@@ -5,6 +5,11 @@ from uuid import UUID
 
 from app.domain.enums import ReviewPriority, ReviewStatus
 from app.domain.review import ReviewTask
+from app.persistence.repositories.runtime_state_repository import (
+    InMemoryReviewRuntimeRepository,
+    ReviewDecisionRecord,
+    ReviewRuntimeRepository,
+)
 from app.services.contracts import ReviewTaskContract
 from app.services.errors import PolicyCheckFailedError
 from app.services.lineage_service import LineageService
@@ -29,6 +34,7 @@ class ReviewService:
         trust_plane: TrustPlaneGateway | None = None,
         validation_pipeline: ValidationPipeline | None = None,
         observability_service: ObservabilityService | None = None,
+        runtime_repository: ReviewRuntimeRepository | None = None,
     ) -> None:
         self.trust_plane = trust_plane or TrustPlaneGateway(
             lineage_service=lineage_service,
@@ -37,11 +43,7 @@ class ReviewService:
         self.lineage_service = self.trust_plane.lineage_service
         self.validation_pipeline = validation_pipeline or ValidationPipeline()
         self.observability_service = observability_service or ObservabilityService()
-        self._tasks: dict[UUID, ReviewTask] = {}
-        self._decisions: dict[UUID, ReviewDecision] = {}
-        self._workflow_total = 0
-        self._workflow_escalated = 0
-        self._decision_outcomes: dict[str, int] = {"approved": 0, "rejected": 0}
+        self.runtime_repository = runtime_repository or InMemoryReviewRuntimeRepository()
 
     def open_task(
         self,
@@ -65,7 +67,7 @@ class ReviewService:
                 assignee=assignee,
                 status=ReviewStatus.OPEN,
             )
-            self._tasks[task.id] = task
+            self.runtime_repository.save_task(task)
             review_validation = self.validation_pipeline.validate_semantic_resolvability(analyte="review", candidate_count=2)
             self.trust_plane.append_event(
                 "review_task.opened",
@@ -109,12 +111,15 @@ class ReviewService:
             if not policy_decision.allowed:
                 raise PolicyCheckFailedError(policy_decision.reason_code.value)
 
-            task = self._tasks[task_id]
+            task = self.runtime_repository.get_task(task_id)
+            if task is None:
+                raise KeyError(task_id)
             resolved = task.model_copy(update={"status": ReviewStatus.RESOLVED, "resolution_note": note})
-            self._tasks[task_id] = resolved
-            self._decisions[task_id] = ReviewDecision(task_id=task_id, decision=decision, actor=actor, note=note)
-            if decision in self._decision_outcomes:
-                self._decision_outcomes[decision] += 1
+            self.runtime_repository.save_task(resolved)
+            self.runtime_repository.save_decision(
+                ReviewDecisionRecord(task_id=task_id, decision=decision, actor=actor, note=note)
+            )
+            self.runtime_repository.increment_decision_outcome(decision)
             workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=policy_decision.allowed)
             self.trust_plane.append_event(
                 "review_task.resolved",
@@ -134,25 +139,27 @@ class ReviewService:
             return resolved
 
     def list_tasks(self, *, status: ReviewStatus | None = None) -> list[ReviewTask]:
-        tasks = list(self._tasks.values())
+        tasks = self.runtime_repository.list_tasks()
         if status is None:
             return tasks
         return [task for task in tasks if task.status == status]
 
     def get_decision(self, task_id: UUID) -> ReviewDecision | None:
-        return self._decisions.get(task_id)
+        decision = self.runtime_repository.get_decision(task_id)
+        if decision is None:
+            return None
+        return ReviewDecision(**decision.__dict__)
 
     def track_workflow_escalation(self, *, escalated: bool) -> None:
-        self._workflow_total += 1
-        if escalated:
-            self._workflow_escalated += 1
+        self.runtime_repository.record_workflow(escalated=escalated)
 
     def observability_metrics(self) -> dict[str, float | int]:
-        escalation_rate = (self._workflow_escalated / self._workflow_total) if self._workflow_total else 0.0
+        state = self.runtime_repository.get_state()
+        escalation_rate = (state.workflow_escalated / state.workflow_total) if state.workflow_total else 0.0
         return {
-            "workflow_total": self._workflow_total,
-            "workflow_escalated": self._workflow_escalated,
+            "workflow_total": state.workflow_total,
+            "workflow_escalated": state.workflow_escalated,
             "escalation_rate": escalation_rate,
-            "approved_outcomes": self._decision_outcomes["approved"],
-            "rejected_outcomes": self._decision_outcomes["rejected"],
+            "approved_outcomes": state.approved_outcomes,
+            "rejected_outcomes": state.rejected_outcomes,
         }

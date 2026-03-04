@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.persistence.repositories.validation_dashboard_repository import ValidationDashboardRepository
 from app.persistence.repositories.semantic_artifact_repository import SemanticArtifactRepository
-from app.services.runtime import pipeline_service
+from app.services.pipeline_service import PipelineService
+from app.services.runtime import get_pipeline_service
 
 router = APIRouter()
 
@@ -33,5 +34,5 @@ def semantic_staleness_by_object_kind(session: Session = Depends(get_session)) -
 
 
 @router.get("/observability")
-def workflow_observability() -> dict[str, float | int]:
+def workflow_observability(pipeline_service: PipelineService = Depends(get_pipeline_service)) -> dict[str, float | int]:
     return pipeline_service.observability_metrics()
