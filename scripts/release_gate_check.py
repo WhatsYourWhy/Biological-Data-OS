@@ -63,6 +63,7 @@ REQUIRED_EVIDENCE_FILES = [
     "migration-verification.md",
     "trust-plane-validation.md",
     "bug-waivers.md",
+    "stability-scorecard-review.md",
     "release-evidence-checklist.md",
     "sign-off.md",
 ]

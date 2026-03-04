@@ -28,14 +28,19 @@ Use this mandatory template before tagging, promoting, or announcing a release.
 - [ ] Confirm lineage/policy completeness policy is active.
 - Gate condition: **policy checks precede transitions and required lineage artifacts are present**.
 
-### 1.5 Critical bug gate (zero unresolved P0/P1 unless explicitly waived)
+### 1.5 Stability scorecard review gate (required before release cut)
+- [ ] Generate and review latest stability scorecard (`docs/reports/stability_scorecard_latest.md`).
+- [ ] Confirm all scorecard indicators are green OR add approved mitigation notes in `docs/releases/vX.Y.Z/stability-scorecard-review.md`.
+- Gate condition: **defect reopen rate, ingestion reliability, ambiguity rate, and policy-denial correctness reviewed before cutting release**.
+
+### 1.6 Critical bug gate (zero unresolved P0/P1 unless explicitly waived)
 - [ ] Review `docs/bug_backlog.md`.
 - [ ] Confirm no open P0/P1 bugs OR document explicit approved waiver in:
   - `docs/bug_backlog.md` (`Waiver` column), and
   - `docs/releases/vX.Y.Z/bug-waivers.md`.
 - Gate condition: **release is blocked when any P0/P1 is open without explicit waiver**.
 
-### 1.6 Documentation completeness gate
+### 1.7 Documentation completeness gate
 - [ ] `docs/current_release_scope.md` updated.
 - [ ] `docs/validation_matrix.md` updated with latest evidence.
 - [ ] `docs/trust_plane_validation.md` updated with latest evidence.
@@ -51,6 +56,7 @@ docs/releases/vX.Y.Z/
   migration-verification.md
   trust-plane-validation.md
   bug-waivers.md
+  stability-scorecard-review.md
   sign-off.md
 ```
 

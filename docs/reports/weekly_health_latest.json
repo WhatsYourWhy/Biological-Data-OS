@@ -1,0 +1,40 @@
+{
+  "generated_at": "2026-03-04T20:13:01.079098+00:00",
+  "overall_status": "PASS",
+  "checks": [
+    {
+      "name": "Architecture health report",
+      "command": "python scripts/architecture_health_report.py",
+      "passed": true,
+      "return_code": 0,
+      "output": ""
+    },
+    {
+      "name": "Validation matrix guard",
+      "command": "python scripts/check_validation_matrix.py",
+      "passed": true,
+      "return_code": 0,
+      "output": "validation matrix check passed"
+    },
+    {
+      "name": "Boundary import guard",
+      "command": "python scripts/check_boundaries.py",
+      "passed": true,
+      "return_code": 0,
+      "output": "boundary checks passed"
+    },
+    {
+      "name": "Stability scorecard",
+      "command": "python scripts/stability_scorecard.py",
+      "passed": true,
+      "return_code": 0,
+      "output": ""
+    }
+  ],
+  "report_artifacts": [
+    "docs/reports/architecture_health_latest.md",
+    "docs/reports/architecture_health_latest.json",
+    "docs/reports/stability_scorecard_latest.md",
+    "docs/reports/stability_scorecard_latest.json"
+  ]
+}
