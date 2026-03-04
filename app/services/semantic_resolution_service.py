@@ -11,6 +11,7 @@ from app.domain.semantic import SemanticAssertion
 from app.rules import RuleEngine, RuleSpec, normalize_aliases
 from app.services.contracts import SemanticAssertionContract
 from app.services.validation_pipeline import ValidationPipeline
+from app.policy import PolicyContext
 from app.trust_plane import TrustPlaneGateway
 
 
@@ -50,11 +51,20 @@ class SemanticResolutionService:
             rejected_reason=assertion.rejected_reason,
         )
 
-    def resolve(self, canonical_record: CanonicalRecord) -> tuple[SemanticAssertion, ReviewTask | None]:
+    def resolve(self, canonical_record: CanonicalRecord, *, source_metadata: dict[str, Any] | None = None) -> tuple[SemanticAssertion, ReviewTask | None]:
         transformed = self.rule_engine.run(canonical_record.canonical_payload).payload
         analyte = str(transformed.get("analyte", "")).strip().lower()
 
-        policy_decision = self.trust_plane.evaluate_semantic_resolution(confidence=1.0)
+        source_metadata = source_metadata or {}
+        policy_decision = self.trust_plane.evaluate_semantic_resolution(
+            confidence=1.0,
+            context=PolicyContext(
+                tenant_id=str(source_metadata.get("tenant_id", canonical_record.canonical_payload.get("tenant_id", "default"))),
+                data_policy_tier=str(source_metadata.get("data_policy_tier", canonical_record.canonical_payload.get("data_policy_tier", "controlled"))),
+                context_of_use="workflow_mount",
+                actor_id=str(source_metadata.get("actor", "workflow:semantic")),
+            ),
+        )
         candidates = self._deterministic_candidates(analyte)
         semantic_validation = self.validation_pipeline.validate_semantic_resolvability(
             analyte=analyte,
