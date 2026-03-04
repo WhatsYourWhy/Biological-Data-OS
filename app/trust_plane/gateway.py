@@ -32,6 +32,10 @@ class TrustPlaneGateway:
     def append_event(self, event_name: str, **kwargs: Any) -> None:
         if not self._lineage_service:
             return
+        metadata = dict(kwargs.get("metadata") or {})
+        if kwargs.get("workflow_run_id") and "causation_id" not in metadata:
+            metadata["causation_id"] = f"wf:{kwargs['workflow_run_id']}:{event_name}"
+        kwargs["metadata"] = metadata
         self._lineage_service.append_event(event_name, **kwargs)
 
     def evaluate_ingest_access(self, *, source_metadata: dict[str, Any], context: PolicyContext | None = None) -> PolicyDecision:
