@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.persistence.repositories.semantic_artifact_repository import SemanticArtifactRepository
+from app.services.recompute_planner_service import RecomputePlannerService
 from app.services.semantic_artifact_service import SemanticArtifactService
 
 router = APIRouter()
@@ -46,6 +47,25 @@ class DiffRequestPayload(BaseModel):
     artifact_name: str
     base_version: str
     target_version: str
+
+
+class DependencyMappingPayload(BaseModel):
+    artifact_type: str
+    artifact_name: str
+    version: str
+    object_kind: str
+    object_ref: str
+    object_version: str | None = None
+    owner_canonical_id: str | None = None
+    status: str = "fresh"
+    metadata: dict = Field(default_factory=dict)
+
+
+class RecomputePlanPayload(BaseModel):
+    artifact_type: str
+    artifact_name: str
+    previous_version: str
+    new_version: str
 
 
 def _service(session: Session) -> SemanticArtifactService:
@@ -111,3 +131,21 @@ def create_diff_report(payload: DiffRequestPayload, session: Session = Depends(g
     session.commit()
     return report
 
+
+@router.post("/dependency-mappings")
+def create_dependency_mapping(payload: DependencyMappingPayload, session: Session = Depends(get_session)) -> dict:
+    service = _service(session)
+    result = service.map_dependency(**payload.model_dump())
+    session.commit()
+    return {
+        "artifact_version_id": str(result["artifact_version"].id),
+        "dependency_id": str(result["dependency"].id),
+    }
+
+
+@router.post("/recompute-plan")
+def create_recompute_plan(payload: RecomputePlanPayload, session: Session = Depends(get_session)) -> dict:
+    planner = RecomputePlannerService(SemanticArtifactRepository(session))
+    plan = planner.plan_for_semantic_version_change(**payload.model_dump())
+    session.commit()
+    return plan

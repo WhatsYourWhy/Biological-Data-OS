@@ -8,6 +8,8 @@ def test_api_route_prefixes_cover_required_domains() -> None:
     assert "/canonical-records/" in paths
     assert "/semantic-assertions/" in paths
     assert "/semantic-artifacts/diff-report" in paths
+    assert "/semantic-artifacts/dependency-mappings" in paths
+    assert "/semantic-artifacts/recompute-plan" in paths
     assert "/review/" in paths
     assert "/lineage/" in paths
     assert "/lineage/audit-export/{workflow_run_id}" in paths
