@@ -33,6 +33,18 @@ class ReviewPriority(StrEnum):
     CRITICAL = "critical"
 
 
+class ReviewClass(StrEnum):
+    GOVERNANCE = "governance"
+    QUALITY = "quality"
+    POLICY = "policy"
+
+
+class ReviewType(StrEnum):
+    SEMANTIC_MAPPING = "semantic_mapping"
+    INFERRED_PROMOTION = "inferred_promotion"
+    ESCALATION = "escalation"
+
+
 class ValidationOutcome(StrEnum):
     PASS = "pass"
     PASS_WITH_WARNINGS = "pass_with_warnings"

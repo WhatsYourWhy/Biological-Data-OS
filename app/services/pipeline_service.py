@@ -8,7 +8,7 @@ from threading import Event, Lock
 from time import perf_counter
 from typing import Any
 
-from app.domain.enums import SemanticState
+from app.domain.enums import ReviewClass, ReviewType, SemanticState
 from app.domain.review import ReviewTask
 from app.domain.semantic import SemanticAssertion
 from app.services.errors import IdempotencyConflictError, PolicyCheckFailedError, UnresolvedSemanticMappingError
@@ -316,12 +316,20 @@ class PipelineService:
                 )
 
             if review_task is not None and assertion.state != SemanticState.BLOCKED:
+                review_type = ReviewType.INFERRED_PROMOTION if assertion.state == SemanticState.INFERRED else ReviewType.ESCALATION
+                if assertion.state == SemanticState.REJECTED:
+                    review_type = ReviewType.SEMANTIC_MAPPING
                 review_task = self.review_service.open_task(
                     semantic_assertion_ref=assertion.id,
                     reason=review_task.reason,
                     priority=review_task.priority,
+                    review_class=ReviewClass.GOVERNANCE,
+                    review_type=review_type,
+                    subject_ref=envelope.canonical_record.canonical_id,
                     reason_codes=escalation.reason_codes,
+                    evidence_refs=[f"wf:{workflow_run_id}:semantic:{assertion.id}"],
                     candidate_evidence=escalation.candidate_evidence,
+                    assignee="reviewer:queue",
                     workflow_run_id=workflow_run_id,
                 )
 

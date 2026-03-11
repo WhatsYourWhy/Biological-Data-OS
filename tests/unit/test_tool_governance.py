@@ -99,3 +99,45 @@ def test_executor_blocks_direct_canonical_writes_without_governed_pathway() -> N
         ),
     )
     assert allowed.output["status"] == "ok"
+
+
+def test_prohibits_side_channel_truth_mutation_when_review_trigger_applies() -> None:
+    definition = _definition(
+        side_effects=("canonical_write",),
+        permissions=("canonical:write",),
+        governed_pathways=("canonicalization_pipeline", "review_governed_promotion"),
+    )
+    executor = GovernedToolExecutor()
+    executor.register(definition, lambda payload: {"status": "ok", "score": payload["value"]})
+
+    with pytest.raises(ToolPolicyViolationError, match="inferred_promotion_requires_review_governed_path"):
+        executor.execute(
+            tool_name=definition.name,
+            request=ToolExecutionRequest(
+                actor="agent",
+                payload={"sample_id": "S-99", "value": 2.3},
+                review_flags=("review_trigger:sensitive_join",),
+                governed_pathway="canonicalization_pipeline",
+            ),
+        )
+
+
+def test_allows_review_governed_path_for_triggered_inferred_promotion() -> None:
+    definition = _definition(
+        side_effects=("canonical_write",),
+        permissions=("canonical:write",),
+        governed_pathways=("canonicalization_pipeline", "review_governed_promotion"),
+    )
+    executor = GovernedToolExecutor()
+    executor.register(definition, lambda payload: {"status": "ok", "score": payload["value"]})
+
+    result = executor.execute(
+        tool_name=definition.name,
+        request=ToolExecutionRequest(
+            actor="agent",
+            payload={"sample_id": "S-99", "value": 2.3},
+            review_flags=("review_trigger:sensitive_join",),
+            governed_pathway="review_governed_promotion",
+        ),
+    )
+    assert result.output["status"] == "ok"

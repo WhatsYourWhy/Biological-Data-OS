@@ -13,6 +13,10 @@ class ReviewDecisionRecord:
     decision: str
     actor: str
     note: str | None
+    resolution_code: str | None = None
+    resolution_evidence_refs: list[str] | None = None
+    affects_canonical_version_refs: list[str] | None = None
+    affects_semantic_version_refs: list[str] | None = None
 
 
 @dataclass(frozen=True)

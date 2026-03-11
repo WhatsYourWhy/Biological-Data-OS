@@ -152,6 +152,9 @@ class GovernedToolExecutor:
             raise ToolPolicyViolationError("direct_canonical_write_blocked")
         if request.governed_pathway not in definition.governed_pathways:
             raise ToolPolicyViolationError("canonical_write_requires_governed_pathway")
+        review_triggered = any(flag.startswith("review_trigger:") for flag in request.review_flags)
+        if review_triggered and request.governed_pathway != "review_governed_promotion":
+            raise ToolPolicyViolationError("inferred_promotion_requires_review_governed_path")
 
 
 def _stable_hash(value: Any) -> str:

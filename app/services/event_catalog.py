@@ -27,6 +27,7 @@ EVENT_TYPE_CATALOG: tuple[EventTypeEntry, ...] = (
     EventTypeEntry("ingest.structural_validated"),
     EventTypeEntry("ingest.transport_validated"),
     EventTypeEntry("policy.ingest_access.evaluated"),
+    EventTypeEntry("policy.canonical_promotion.evaluated"),
     EventTypeEntry("policy.review_resolution.evaluated"),
     EventTypeEntry("policy.semantic_resolution.evaluated"),
     EventTypeEntry("policy.workflow_mount.evaluated"),

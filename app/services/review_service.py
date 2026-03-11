@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.domain.enums import ReviewPriority, ReviewStatus
+from app.domain.enums import ReviewClass, ReviewPriority, ReviewStatus, ReviewType
 from app.domain.review import ReviewTask
 from app.persistence.repositories.runtime_state_repository import (
     InMemoryReviewRuntimeRepository,
@@ -53,7 +53,11 @@ class ReviewService:
         reason: str,
         priority: ReviewPriority = ReviewPriority.MEDIUM,
         assignee: str | None = None,
+        review_class: ReviewClass = ReviewClass.GOVERNANCE,
+        review_type: ReviewType = ReviewType.SEMANTIC_MAPPING,
+        subject_ref: str | None = None,
         reason_codes: list[str] | None = None,
+        evidence_refs: list[str] | None = None,
         candidate_evidence: list[dict] | None = None,
         workflow_run_id: str = "manual",
         tenant_id: str = "default",
@@ -63,8 +67,12 @@ class ReviewService:
         with self.trust_plane.enforce_completeness(action="review.open_task"):
             task = ReviewTask(
                 semantic_assertion_ref=semantic_assertion_ref,
+                review_class=review_class,
+                review_type=review_type,
+                subject_ref=subject_ref,
                 reason=reason,
                 reason_codes=reason_codes or [],
+                evidence_refs=evidence_refs or [],
                 candidate_evidence=candidate_evidence or [],
                 priority=priority,
                 assignee=assignee,
@@ -80,8 +88,13 @@ class ReviewService:
                 metadata={
                     "reason": reason,
                     "reason_codes": reason_codes or [],
+                    "evidence_refs": evidence_refs or [],
                     "candidate_evidence": candidate_evidence or [],
                     "priority": priority.value,
+                    "review_class": review_class.value,
+                    "review_type": review_type.value,
+                    "subject_ref": subject_ref,
+                    "assignee": assignee,
                     "validation": review_validation.as_dict(),
                 },
             )
@@ -94,6 +107,10 @@ class ReviewService:
         actor: str,
         decision: str,
         note: str | None = None,
+        resolution_code: str | None = None,
+        resolution_evidence_refs: list[str] | None = None,
+        affects_canonical_version_refs: list[str] | None = None,
+        affects_semantic_version_refs: list[str] | None = None,
         workflow_run_id: str = "manual",
         tenant_id: str = "default",
         data_policy_tier: str = "controlled",
@@ -107,6 +124,12 @@ class ReviewService:
         else:
             completeness_action = "review.resolve_task"
         with self.trust_plane.enforce_completeness(action=completeness_action):
+            task = self.runtime_repository.get_task(task_id)
+            if task is None:
+                raise KeyError(task_id)
+            if task.status is not ReviewStatus.OPEN:
+                raise ValueError(f"invalid_review_transition:{task.status.value}->resolved")
+
             policy_decision = self.trust_plane.evaluate_review_resolution(
                 actor=actor,
                 decision=decision,
@@ -127,17 +150,57 @@ class ReviewService:
             if not policy_decision.allowed:
                 raise PolicyCheckFailedError(policy_decision.reason_code.value)
 
-            task = self.runtime_repository.get_task(task_id)
-            if task is None:
-                raise KeyError(task_id)
-            if task.status is not ReviewStatus.OPEN:
-                raise ValueError(f"invalid_review_transition:{task.status.value}->resolved")
+            if decision == "approved" and task.review_type == ReviewType.INFERRED_PROMOTION:
+                needs_governed_path = bool(
+                    set(task.reason_codes).intersection(
+                        {"sensitive_join", "submission_impacting_workflow", "low_confidence_inference", "ontology_conflict"}
+                    )
+                )
+                promotion_policy = self.trust_plane.evaluate_canonical_promotion(
+                    canonical_payload={"subject_ref": task.subject_ref, "review_type": task.review_type.value},
+                    confidence=1.0,
+                    requires_governed_review=needs_governed_path,
+                    governed_review_completed=decision == "approved",
+                    context=PolicyContext(
+                        tenant_id=tenant_id,
+                        data_policy_tier=data_policy_tier,
+                        context_of_use="review_resolution",
+                        actor_id=actor,
+                    ),
+                )
+                self.trust_plane.append_event(
+                    "policy.canonical_promotion.evaluated",
+                    operation_name="policy_evaluator",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"task_id": str(task_id), "decision": promotion_policy.to_dict()},
+                )
+                if not promotion_policy.allowed:
+                    raise PolicyCheckFailedError(promotion_policy.reason_code.value)
 
             target_status = ReviewStatus.REJECTED if decision == "rejected" else ReviewStatus.RESOLVED
-            resolved = task.model_copy(update={"status": target_status, "resolution_note": note})
+            resolved = task.model_copy(
+                update={
+                    "status": target_status,
+                    "resolution_note": note,
+                    "resolution_code": resolution_code,
+                    "resolution_evidence_refs": resolution_evidence_refs or [],
+                    "affects_canonical_version_refs": affects_canonical_version_refs or [],
+                    "affects_semantic_version_refs": affects_semantic_version_refs or [],
+                }
+            )
             self.runtime_repository.save_task(resolved)
             self.runtime_repository.save_decision(
-                ReviewDecisionRecord(task_id=task_id, decision=decision, actor=actor, note=note)
+                ReviewDecisionRecord(
+                    task_id=task_id,
+                    decision=decision,
+                    actor=actor,
+                    note=note,
+                    resolution_code=resolution_code,
+                    resolution_evidence_refs=resolution_evidence_refs or [],
+                    affects_canonical_version_refs=affects_canonical_version_refs or [],
+                    affects_semantic_version_refs=affects_semantic_version_refs or [],
+                )
             )
             self.runtime_repository.increment_decision_outcome(decision)
             workflow_validation = self.validation_pipeline.validate_workflow_fitness(policy_allowed=policy_decision.allowed)
@@ -146,7 +209,15 @@ class ReviewService:
                 operation_name="review_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"decision": decision, "actor": actor, "validation": workflow_validation.as_dict()},
+                metadata={
+                    "decision": decision,
+                    "actor": actor,
+                    "resolution_code": resolution_code,
+                    "resolution_evidence_refs": resolution_evidence_refs or [],
+                    "affects_canonical_version_refs": affects_canonical_version_refs or [],
+                    "affects_semantic_version_refs": affects_semantic_version_refs or [],
+                    "validation": workflow_validation.as_dict(),
+                },
             )
             semantic_event = "semantic_assertion.reprocessed" if decision == "reprocess" else f"semantic_assertion.{decision}"
             self.trust_plane.append_event(
@@ -154,7 +225,12 @@ class ReviewService:
                 operation_name="review_service",
                 operation_version="1.0.0",
                 workflow_run_id=workflow_run_id,
-                metadata={"task_id": str(task_id), "decision": decision},
+                metadata={
+                    "task_id": str(task_id),
+                    "decision": decision,
+                    "affects_canonical_version_refs": affects_canonical_version_refs or [],
+                    "affects_semantic_version_refs": affects_semantic_version_refs or [],
+                },
             )
             return resolved
 
@@ -168,7 +244,7 @@ class ReviewService:
         decision = self.runtime_repository.get_decision(task_id)
         if decision is None:
             return None
-        return ReviewDecision(**decision.__dict__)
+        return ReviewDecision(task_id=decision.task_id, decision=decision.decision, actor=decision.actor, note=decision.note)
 
     def track_workflow_escalation(self, *, escalated: bool) -> None:
         self.runtime_repository.record_workflow(escalated=escalated)

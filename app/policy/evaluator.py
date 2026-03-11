@@ -17,6 +17,7 @@ class PolicyReasonCode(StrEnum):
     REGULATED_OUTPUT_RESTRICTED = "regulated_output_restricted"
     REVIEW_ACTOR_UNAUTHORIZED = "review_actor_unauthorized"
     REVIEW_DECISION_INVALID = "review_decision_invalid"
+    GOVERNED_REVIEW_REQUIRED = "governed_review_required"
 
 
 @dataclass(frozen=True)
@@ -148,6 +149,8 @@ class PolicyEvaluator:
         canonical_payload: dict[str, Any],
         confidence: float,
         allow_regulated_output: bool = False,
+        requires_governed_review: bool = False,
+        governed_review_completed: bool = False,
         context: PolicyContext | None = None,
     ) -> PolicyDecision:
         policy_context = context or PolicyContext(
@@ -158,6 +161,25 @@ class PolicyEvaluator:
         context_decision = self._evaluate_context(check_point="canonicalization.promotion", context=policy_context)
         if context_decision is not None:
             return context_decision
+        if requires_governed_review and not governed_review_completed:
+            return PolicyDecision(
+                check_point="canonicalization.promotion",
+                allowed=False,
+                reason_code=PolicyReasonCode.GOVERNED_REVIEW_REQUIRED,
+                details={
+                    "requires_governed_review": requires_governed_review,
+                    "governed_review_completed": governed_review_completed,
+                },
+                provenance=self._build_provenance(
+                    check_point="canonicalization.promotion",
+                    inputs={
+                        "context": asdict(policy_context),
+                        "requires_governed_review": requires_governed_review,
+                        "governed_review_completed": governed_review_completed,
+                    },
+                ),
+            )
+
         if confidence < self.minimum_confidence:
             return PolicyDecision(
                 check_point="canonicalization.promotion",
@@ -203,6 +225,7 @@ class PolicyEvaluator:
         context_decision = self._evaluate_context(check_point="semantic_resolution.confidence", context=policy_context)
         if context_decision is not None:
             return context_decision
+
         if confidence < self.minimum_confidence:
             return PolicyDecision(
                 check_point="semantic_resolution.confidence",
