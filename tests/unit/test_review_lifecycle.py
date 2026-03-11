@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.enums import ReviewStatus
+from app.domain.enums import ReviewStatus, ReviewType
 from app.services.review_service import ReviewService
 
 
@@ -35,3 +35,33 @@ def test_resolve_task_cannot_transition_from_non_open_status() -> None:
 
     with pytest.raises(ValueError, match="invalid_review_transition"):
         service.resolve_task(task.id, actor="reviewer:ops", decision="approved")
+
+
+def test_review_resolution_captures_structured_resolution_and_audit_links() -> None:
+    service = ReviewService()
+    task = service.open_task(
+        semantic_assertion_ref=uuid4(),
+        reason="escalation_trigger:sensitive_join",
+        review_type=ReviewType.INFERRED_PROMOTION,
+        subject_ref="can-44",
+    )
+
+    resolved = service.resolve_task(
+        task.id,
+        actor="reviewer:ops",
+        decision="approved",
+        resolution_code="promote_after_review",
+        resolution_evidence_refs=["ev:case-44", "ev:sop-7"],
+        affects_canonical_version_refs=["canonical:can-44:v3"],
+        affects_semantic_version_refs=["semantic:sem-44:v2"],
+    )
+
+    assert resolved.resolution_code == "promote_after_review"
+    assert resolved.resolution_evidence_refs == ["ev:case-44", "ev:sop-7"]
+    assert resolved.affects_canonical_version_refs == ["canonical:can-44:v3"]
+    assert resolved.affects_semantic_version_refs == ["semantic:sem-44:v2"]
+
+    events = service.lineage_service.list_events_for_workflow("manual")
+    resolved_event = [event for event in events if event.event_name == "review_task.resolved"][-1]
+    assert resolved_event.metadata["affects_canonical_version_refs"] == ["canonical:can-44:v3"]
+    assert resolved_event.metadata["affects_semantic_version_refs"] == ["semantic:sem-44:v2"]

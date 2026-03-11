@@ -4,6 +4,7 @@ from uuid import UUID
 from app.domain.enums import SemanticState
 from app.services.pipeline_service import PipelineService
 from app.services.review_service import ReviewService
+from app.services.semantic_resolution_service import SemanticResolutionService
 
 
 def test_pipeline_evaluates_escalation_triggers_before_finalization() -> None:
@@ -72,3 +73,27 @@ def test_review_observability_metrics_track_escalation_and_decisions() -> None:
     assert metrics["escalation_rate"] == 0.5
     assert metrics["approved_outcomes"] == 1
     assert metrics["rejected_outcomes"] == 1
+
+
+def test_inferred_with_review_trigger_routes_to_governed_review_task() -> None:
+    pipeline = PipelineService(
+        semantic_service=SemanticResolutionService(
+            term_index={},
+            ranked_mapper=lambda _payload: ["LOINC:9999-9"],
+        )
+    )
+
+    result = pipeline.run(
+        json.dumps({"sample_id": "S-101", "subject_id": "P-101", "analyte": "unknown", "value": 1.0, "unit": "mg/l"}).encode(),
+        media_type="application/json",
+        source_metadata={"source": "lab-101", "sensitive_join": True},
+        canonical_id="can-101",
+        workflow_run_id="wf-esc-101",
+        batch_id="batch-101",
+    )
+
+    assert result.semantic_assertion.state == SemanticState.INFERRED
+    assert result.review_task is not None
+    assert result.review_task.review_type.value == "inferred_promotion"
+    assert result.review_task.assignee == "reviewer:queue"
+    assert result.review_task.evidence_refs
