@@ -6,3 +6,4 @@
 - [x] [Release sign-off](./sign-off.md)
 - [x] [Architecture health report](./architecture-health-report.md)
 - [x] [Stability scorecard review](./stability-scorecard-review.md)
+- [x] [Execution confirmation](./execution-confirmation.md)

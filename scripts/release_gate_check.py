@@ -64,6 +64,7 @@ REQUIRED_EVIDENCE_FILES = [
     "trust-plane-validation.md",
     "bug-waivers.md",
     "stability-scorecard-review.md",
+    "execution-confirmation.md",
     "release-evidence-checklist.md",
     "sign-off.md",
 ]
