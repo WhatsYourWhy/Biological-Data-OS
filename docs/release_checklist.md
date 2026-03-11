@@ -44,7 +44,7 @@ Use this mandatory template before tagging, promoting, or announcing a release.
 - [ ] `docs/current_release_scope.md` updated.
 - [ ] `docs/validation_matrix.md` updated with latest evidence.
 - [ ] `docs/trust_plane_validation.md` updated with latest evidence.
-- [ ] Release evidence archive populated in `docs/releases/vX.Y.Z/`.
+- [ ] Release evidence archive populated in `docs/releases/vX.Y.Z/`, including `execution-confirmation.md`.
 - Gate condition: **all release-critical docs are current and traceable**.
 
 ## 2) Release evidence archive (required)
@@ -57,6 +57,7 @@ docs/releases/vX.Y.Z/
   trust-plane-validation.md
   bug-waivers.md
   stability-scorecard-review.md
+  execution-confirmation.md
   sign-off.md
 ```
 
