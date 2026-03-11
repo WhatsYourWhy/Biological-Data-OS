@@ -8,7 +8,7 @@
 ## Triage steps
 1. List open review tasks:
    ```bash
-   curl 'http://127.0.0.1:8000/review?status=open'
+   curl 'http://127.0.0.1:8000/review/?status=open'
    ```
 2. Identify task IDs and related semantic assertions.
 3. Inspect lineage by workflow:

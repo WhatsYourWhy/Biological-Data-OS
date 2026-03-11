@@ -1,49 +1,52 @@
-# Retrieval API Response Contract
+# Retrieval Service Contract (non-HTTP)
 
 ## Overview
 
-Retrieval responses expose canonical/semantic data plus traceability metadata for lineage-aware consumers.
+Retrieval is currently exposed through `app/services/retrieval_service.py` (service methods), not through FastAPI routes.
 
-All retrieval operations (`lookup_record`, `filter_cohort`, and `semantic_search`) return:
+Supported retrieval methods:
 
-- `records`: list of result entities.
+- `lookup_record`
+- `filter_cohort`
+- `semantic_search`
+- `traverse_lineage`
+
+Each method returns a `RetrievalResult` containing:
+
+- `records`: list of returned entities/events.
 - `quality_event`: retrieval observability metadata (`retrieval_type`, `latency_ms`, `hit_count`, `hit_quality`, `stale_index_detected`).
 
-## Record contract
+## Record envelope (record-oriented methods)
 
-Each returned entity includes:
+Record-oriented methods (`lookup_record`, `filter_cohort`, `semantic_search`) return records that may include:
 
 - `canonical_id`
 - `record_version`
-- `payload` (omitted if access denied)
+- `payload` (redacted when policy denies access)
 - `provenance`
   - `resolver_version`
   - `rule_version`
 - `lineage_node_refs`
-  - `source_artifact`
-    - `artifact_id`
-    - `content_hash`
-    - `event_version`
-  - `transform_run`
-    - `run_id`
-    - `run_version`
+  - `source_artifact.artifact_id`
+  - `source_artifact.content_hash`
+  - `source_artifact.event_version`
+  - `transform_run.run_id`
+  - `transform_run.run_version`
   - `ontology_version`
-  - `workflow_run`
-    - `workflow_run_id`
-    - `run_version`
+  - `workflow_run.workflow_run_id`
+  - `workflow_run.run_version`
 - `policy_outcomes`
 - `warnings` (optional)
-
-When `filter_cohort` returns semantic assertions, `semantic` is included on each record.
+- `semantic` (for cohort responses when assertion data is available)
 
 ## Evidence-required mode
 
-Retrieval methods support an `evidence_required` option.
+`lookup_record`, `filter_cohort`, and `semantic_search` support `evidence_required`:
 
-- `evidence_required = false` (default): records are returned even when lineage references are partial.
-- `evidence_required = true`: a record is returned only when `lineage_node_refs` is complete.
+- `false` (default): returns records even if lineage refs are incomplete.
+- `true`: returns only records with complete lineage evidence fields.
 
-A complete lineage set requires non-null values for:
+Required lineage values in evidence-required mode:
 
 - `source_artifact.artifact_id`
 - `source_artifact.content_hash`
@@ -54,6 +57,8 @@ A complete lineage set requires non-null values for:
 - `workflow_run.workflow_run_id`
 - `workflow_run.run_version`
 
-If any required lineage value is missing, the result is excluded (`no provenance, no result`).
+## Vector backend behavior
 
-See also: `docs/api/routes_contracts.md` for route-level contract and error payload examples.
+If `semantic_search` is called without a configured vector backend, the method returns a `not_enabled` status record with reason `semantic_search_requires_vector_backend`.
+
+See also: `docs/api/routes_contracts.md` for HTTP-route contracts.
