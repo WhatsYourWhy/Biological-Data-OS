@@ -14,6 +14,11 @@ REQUIRED_IDS = {
     "V2-REP-001",
     "V2-RET-001",
     "V2-RET-002",
+    "V3-RAW-001",
+    "V3-DET-001",
+    "V3-SEM-001",
+    "V3-LIN-001",
+    "V3-CONF-001",
 }
 ALLOWED_STATUS = {"VERIFIED", "DEVIATION_ACCEPTED"}
 EMPTY_MARKERS = {"", "-", "tbd", "todo", "unowned", "unverified", "n/a"}
