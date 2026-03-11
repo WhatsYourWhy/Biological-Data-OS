@@ -12,7 +12,7 @@ from app.persistence.repositories.runtime_state_repository import (
 )
 from app.services.contracts import ReviewTaskContract
 from app.services.errors import PolicyCheckFailedError
-from app.services.lineage_service import LineageService
+from app.services.interfaces import LineageContract
 from app.services.validation_pipeline import ValidationPipeline
 from app.services.observability_service import ObservabilityService
 from app.policy import PolicyContext
@@ -30,7 +30,7 @@ class ReviewDecision:
 class ReviewService:
     def __init__(
         self,
-        lineage_service: LineageService | None = None,
+        lineage_service: LineageContract | None = None,
         policy_evaluator=None,
         trust_plane: TrustPlaneGateway | None = None,
         validation_pipeline: ValidationPipeline | None = None,
