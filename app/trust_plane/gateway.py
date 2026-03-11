@@ -33,9 +33,17 @@ class TrustPlaneGateway:
         if not self._lineage_service:
             return
         metadata = dict(kwargs.get("metadata") or {})
-        if kwargs.get("workflow_run_id") and "causation_id" not in metadata:
-            metadata["causation_id"] = f"wf:{kwargs['workflow_run_id']}:{event_name}"
+        workflow_run_id = str(kwargs.get("workflow_run_id") or metadata.get("workflow_run_id") or "")
+        tenant_id = str(kwargs.get("tenant_id") or metadata.get("tenant_id") or "default")
+        correlation_id = str(kwargs.get("correlation_id") or metadata.get("correlation_id") or workflow_run_id)
+        causation_id = str(kwargs.get("causation_id") or metadata.get("causation_id") or f"wf:{workflow_run_id}:{event_name}")
+        actor_id = str((kwargs.get("actor") or {}).get("actor_id") if isinstance(kwargs.get("actor"), dict) else metadata.get("actor") or kwargs.get("operation_name") or "system")
+        actor_type = str((kwargs.get("actor") or {}).get("actor_type") if isinstance(kwargs.get("actor"), dict) else "service")
         kwargs["metadata"] = metadata
+        kwargs["tenant_id"] = tenant_id
+        kwargs["correlation_id"] = correlation_id
+        kwargs["causation_id"] = causation_id
+        kwargs["actor"] = {"actor_id": actor_id, "actor_type": actor_type}
         self._lineage_service.append_event(event_name, **kwargs)
 
     def evaluate_ingest_access(self, *, source_metadata: dict[str, Any], context: PolicyContext | None = None) -> PolicyDecision:

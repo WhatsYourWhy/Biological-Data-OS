@@ -61,6 +61,11 @@ class SemanticPayloadSchemaModel(BaseModel):
     rejected_reason: str | None = None
 
 
+class EventActorSchemaModel(BaseModel):
+    actor_id: str
+    actor_type: str
+
+
 class BaseEventEnvelopeSchemaModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -71,13 +76,16 @@ class BaseEventEnvelopeSchemaModel(BaseModel):
         },
     )
 
-    event_name: str
-    operation_name: str
-    operation_version: str
-    workflow_run_id: str
-    metadata: dict[str, Any]
-    input_refs: list[RecordReference]
-    output_refs: list[RecordReference]
+    event_id: str
+    event_type: str
+    schema_version: str
+    tenant_id: str
+    correlation_id: str
+    causation_id: str
+    actor: EventActorSchemaModel
+    occurred_at: str
+    recorded_at: str
+    payload: dict[str, Any]
 
 
 class RetrievalResultSchemaModel(BaseModel):

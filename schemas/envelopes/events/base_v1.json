@@ -7,20 +7,36 @@
   "x-schema-family": "base-event-envelope",
   "x-schema-version": "v1",
   "x-compatibility-policy": "Event envelope metadata can grow additively in v1; changing semantic meaning or dropping required fields requires v2.",
-  "required": ["event_name", "operation_name", "operation_version", "workflow_run_id", "metadata", "input_refs", "output_refs"],
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "tenant_id",
+    "correlation_id",
+    "causation_id",
+    "actor",
+    "occurred_at",
+    "recorded_at",
+    "payload"
+  ],
   "properties": {
-    "event_name": {"type": "string", "minLength": 1},
-    "operation_name": {"type": "string", "minLength": 1},
-    "operation_version": {"type": "string", "minLength": 1},
-    "workflow_run_id": {"type": "string", "minLength": 1},
-    "metadata": {"type": "object", "additionalProperties": true},
-    "input_refs": {
-      "type": "array",
-      "items": {"$ref": "../../payloads/domain/lineage/record_reference_v1.json"}
+    "event_id": {"type": "string", "minLength": 1},
+    "event_type": {"type": "string", "minLength": 1},
+    "schema_version": {"type": "string", "minLength": 1},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "correlation_id": {"type": "string", "minLength": 1},
+    "causation_id": {"type": "string", "minLength": 1},
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor_id", "actor_type"],
+      "properties": {
+        "actor_id": {"type": "string", "minLength": 1},
+        "actor_type": {"type": "string", "minLength": 1}
+      }
     },
-    "output_refs": {
-      "type": "array",
-      "items": {"$ref": "../../payloads/domain/lineage/record_reference_v1.json"}
-    }
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "payload": {"type": "object", "additionalProperties": true}
   }
 }

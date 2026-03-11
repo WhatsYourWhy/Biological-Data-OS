@@ -1,32 +1,89 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
-from pydantic import Field
+from pydantic import BaseModel, Field, model_validator
 
-from app.domain.common import OperationProvenance, RecordReference, TimestampedModel
-from app.domain.enums import RecordType
+from app.domain.common import OperationProvenance, TimestampedModel
+from app.services.event_catalog import canonicalize_event_type
+
+
+class EventActor(BaseModel):
+    actor_id: str
+    actor_type: str = "service"
 
 
 class LineageEvent(TimestampedModel):
-    record_type: RecordType = Field(default=RecordType.LINEAGE)
-    event_name: str
-
-    operation_name: str
-    operation_version: str
-    workflow_run_id: str
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-    input_refs: list[RecordReference] = Field(default_factory=list)
-    output_refs: list[RecordReference] = Field(default_factory=list)
-
+    event_id: str = Field(default_factory=lambda: str(uuid4()))
+    event_type: str
+    schema_version: str = "v1"
+    tenant_id: str = "default"
+    correlation_id: str = ""
+    causation_id: str = ""
+    actor: EventActor = Field(default_factory=lambda: EventActor(actor_id="system", actor_type="service"))
+    occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    recorded_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    payload: dict[str, Any] = Field(default_factory=dict)
     provenance: OperationProvenance | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _from_legacy(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        if "event_type" in values:
+            return values
+        event_name = str(values.get("event_name", ""))
+        workflow_run_id = str(values.get("workflow_run_id", ""))
+        operation_name = str(values.get("operation_name", ""))
+        metadata = dict(values.get("metadata") or {})
+        return {
+            "event_type": event_name,
+            "tenant_id": str(metadata.get("tenant_id", "default")),
+            "correlation_id": str(metadata.get("correlation_id", workflow_run_id)),
+            "causation_id": str(metadata.get("causation_id", f"wf:{workflow_run_id}:{event_name}")),
+            "actor": {
+                "actor_id": str(metadata.get("actor", operation_name or "system")),
+                "actor_type": "service",
+            },
+            "payload": {
+                "operation_name": operation_name,
+                "operation_version": str(values.get("operation_version", "")),
+                "workflow_run_id": workflow_run_id,
+                "metadata": metadata,
+                "input_refs": list(values.get("input_refs") or []),
+                "output_refs": list(values.get("output_refs") or []),
+            },
+        }
+
     def model_post_init(self, __context: Any) -> None:
+        self.event_type = canonicalize_event_type(self.event_type)
         if self.provenance is None:
             self.provenance = OperationProvenance(
-                operation_name=self.operation_name,
-                operation_version=self.operation_version,
-                workflow_run_id=self.workflow_run_id,
-                metadata=self.metadata,
+                operation_name=str(self.payload.get("operation_name", "")),
+                operation_version=str(self.payload.get("operation_version", "")),
+                workflow_run_id=str(self.payload.get("workflow_run_id", "")),
+                metadata=dict(self.payload.get("metadata", {})),
             )
+
+    @property
+    def event_name(self) -> str:
+        return self.event_type
+
+    @property
+    def workflow_run_id(self) -> str:
+        return str(self.payload.get("workflow_run_id", ""))
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        return dict(self.payload.get("metadata", {}))
+
+    @property
+    def input_refs(self) -> list[Any]:
+        return list(self.payload.get("input_refs", []))
+
+    @property
+    def output_refs(self) -> list[Any]:
+        return list(self.payload.get("output_refs", []))
