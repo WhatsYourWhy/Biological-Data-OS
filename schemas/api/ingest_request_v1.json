@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/api/ingest_request_v1.json",
+  "title": "IngestRequestContractV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "api-ingest-request",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Optional request metadata is additive in v1.",
+    "breaking": "Changing required request fields or content semantics is breaking.",
+    "migration_required": "Migration is required when ingest callers must supply new required fields."
+  },
+  "required": ["content", "canonical_id", "workflow_run_id", "batch_id", "schema_version"],
+  "properties": {
+    "media_type": {"type": "string", "default": "application/json"},
+    "source_metadata": {"type": "object", "default": {}},
+    "artifact_metadata": {"type": "object", "default": {}},
+    "content": {"oneOf": [{"type": "object"}, {"type": "string"}]},
+    "canonical_id": {"type": "string", "minLength": 1},
+    "workflow_run_id": {"type": "string", "minLength": 1},
+    "batch_id": {"type": "string", "minLength": 1},
+    "schema_version": {"type": "string", "const": "v1"}
+  }
+}

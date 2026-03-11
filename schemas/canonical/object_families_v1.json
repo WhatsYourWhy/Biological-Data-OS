@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/canonical/object_families_v1.json",
+  "title": "CanonicalObjectFamiliesV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "canonical-object-families",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "New optional object families or optional fields inside existing families may be added in v1.",
+    "breaking": "Removing/renaming required family fields, or changing enum/state semantics, is breaking and requires v2.",
+    "migration_required": "Migration is required when family definitions change required keys or value semantics."
+  },
+  "$defs": {
+    "canonical_record_payload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["sample_id", "analyte", "value", "unit"],
+      "properties": {
+        "sample_id": {"type": "string", "minLength": 1},
+        "analyte": {"type": "string", "minLength": 1},
+        "value": {},
+        "unit": {"type": "string", "minLength": 1}
+      }
+    },
+    "semantic_assertion_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonical_record_ref", "state", "asserted_value"],
+      "properties": {
+        "canonical_record_ref": {"type": "string", "format": "uuid"},
+        "state": {"type": "string", "enum": ["asserted", "canonicalized", "inferred", "rejected", "blocked"]},
+        "asserted_value": {"type": "object"},
+        "canonicalized_value": {"type": "object"},
+        "inferred_value": {"type": "object"},
+        "rejected_reason": {"type": "string"}
+      }
+    },
+    "lineage_record_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_type", "record_id"],
+      "properties": {
+        "record_type": {"type": "string"},
+        "record_id": {"type": "string", "format": "uuid"}
+      }
+    }
+  }
+}

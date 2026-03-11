@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/canonical/ingest_envelope_v1.json",
+  "title": "IngestEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "domain-payload-ingest-envelope",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Optional ingest metadata fields are additive in v1.",
+    "breaking": "Changing required envelope keys or schema_version semantics is breaking.",
+    "migration_required": "Migration is required when producers must emit newly required ingest keys."
+  },
+  "required": ["media_type", "source_metadata", "schema_version", "payload"],
+  "properties": {
+    "media_type": {"type": "string"},
+    "source_metadata": {"type": "object"},
+    "schema_version": {"type": "string", "const": "v1"},
+    "payload": {"type": "object", "minProperties": 1}
+  }
+}

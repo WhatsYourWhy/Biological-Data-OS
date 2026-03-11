@@ -1,0 +1,10 @@
+{
+  "status": "queued",
+  "envelope": {"canonical_id": "can-100"},
+  "version_metadata": {"contract_version": "v1", "service_version": "1.0.0"},
+  "validation_outcome": "pass",
+  "validation_reasons": [],
+  "lineage_references": [
+    {"event_name": "canonical_record.created", "record_type": "canonical", "record_id": "abc"}
+  ]
+}

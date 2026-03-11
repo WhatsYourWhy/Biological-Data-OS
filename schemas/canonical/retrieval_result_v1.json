@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/canonical/retrieval_result_v1.json",
+  "title": "RetrievalResultPayloadV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "domain-payload-retrieval-result",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Optional quality event details are additive in v1.",
+    "breaking": "Changing required records/quality_event fields is breaking.",
+    "migration_required": "Migration is required when retrieval clients must interpret new required quality fields."
+  },
+  "required": ["records", "quality_event"],
+  "properties": {
+    "records": {"type": "array", "items": {"type": "object"}},
+    "quality_event": {"type": "object"}
+  }
+}

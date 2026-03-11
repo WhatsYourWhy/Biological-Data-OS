@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/api/error_v1.json",
+  "title": "ErrorContractV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "api-error",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Optional details fields are additive in v1.",
+    "breaking": "Renaming required error code/message fields is breaking.",
+    "migration_required": "Migration is required when clients need to branch on newly required reason fields."
+  },
+  "required": ["code", "message", "reason_code"],
+  "properties": {
+    "code": {"type": "string"},
+    "message": {"type": "string"},
+    "reason_code": {"type": "string"},
+    "details": {"type": "object"}
+  }
+}

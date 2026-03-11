@@ -1,0 +1,10 @@
+{
+  "canonical_id": "can-100",
+  "ingest_record_ref": "5bc6f0cf-0c52-4f8c-8bcf-320f2f30e23c",
+  "canonical_payload": {
+    "sample_id": "S-1",
+    "analyte": "glucose",
+    "value": 1.2,
+    "unit": "g/l"
+  }
+}

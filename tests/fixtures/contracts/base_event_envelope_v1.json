@@ -1,0 +1,17 @@
+{
+  "event_id": "evt-1",
+  "event_type": "workflow_run.started",
+  "schema_version": "v1",
+  "tenant_id": "tenant-a",
+  "correlation_id": "corr-1",
+  "causation_id": "cause-1",
+  "actor": {
+    "actor_id": "svc:lineage",
+    "actor_type": "service"
+  },
+  "occurred_at": "2026-01-01T00:00:00Z",
+  "recorded_at": "2026-01-01T00:00:00Z",
+  "payload": {
+    "workflow_run_id": "wf-1"
+  }
+}

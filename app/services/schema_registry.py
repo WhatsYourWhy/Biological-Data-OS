@@ -16,7 +16,7 @@ class IngestEnvelopeSchemaModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
-            "schema_path": "schemas/payloads/domain/ingest/envelope_v1.json",
+            "schema_path": "schemas/canonical/ingest_envelope_v1.json",
             "schema_version": "v1",
             "contract_family": "domain-payload-ingest-envelope",
         },
@@ -32,7 +32,7 @@ class CanonicalEnvelopeSchemaModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
-            "schema_path": "schemas/envelopes/canonical/v1.json",
+            "schema_path": "schemas/canonical/base_envelope_v1.json",
             "schema_version": "v1",
             "contract_family": "canonical-envelope",
         },
@@ -47,7 +47,7 @@ class SemanticPayloadSchemaModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
-            "schema_path": "schemas/payloads/domain/semantic/assertion_v1.json",
+            "schema_path": "schemas/canonical/semantic_assertion_v1.json",
             "schema_version": "v1",
             "contract_family": "domain-payload-semantic-assertion",
         },
@@ -70,7 +70,7 @@ class BaseEventEnvelopeSchemaModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
-            "schema_path": "schemas/envelopes/events/base_v1.json",
+            "schema_path": "schemas/events/base_envelope_v1.json",
             "schema_version": "v1",
             "contract_family": "base-event-envelope",
         },
@@ -92,7 +92,7 @@ class RetrievalResultSchemaModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
-            "schema_path": "schemas/payloads/domain/retrieval/result_v1.json",
+            "schema_path": "schemas/canonical/retrieval_result_v1.json",
             "schema_version": "v1",
             "contract_family": "domain-payload-retrieval-result",
         },
