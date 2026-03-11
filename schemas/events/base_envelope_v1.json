@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/events/base_envelope_v1.json",
+  "title": "BaseEventEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "base-event-envelope",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Optional metadata and reference fields can be added in v1.",
+    "breaking": "Changes to required event identity/provenance semantics require v2.",
+    "migration_required": "Migration is required when required envelope keys or actor semantics change."
+  },
+  "required": ["event_id", "event_type", "schema_version", "tenant_id", "correlation_id", "causation_id", "actor", "occurred_at", "recorded_at", "payload"],
+  "properties": {
+    "event_id": {"type": "string", "minLength": 1},
+    "event_type": {"type": "string", "minLength": 1},
+    "schema_version": {"type": "string", "minLength": 1},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "correlation_id": {"type": "string", "minLength": 1},
+    "causation_id": {"type": "string", "minLength": 1},
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor_id", "actor_type"],
+      "properties": {
+        "actor_id": {"type": "string", "minLength": 1},
+        "actor_type": {"type": "string", "minLength": 1}
+      }
+    },
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "payload": {"type": "object", "additionalProperties": true}
+  }
+}

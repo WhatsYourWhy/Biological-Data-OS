@@ -1,0 +1,19 @@
+{
+  "event_id": "evt-2",
+  "event_type": "workflow_run.started",
+  "schema_version": "v1",
+  "tenant_id": "tenant-a",
+  "correlation_id": "corr-2",
+  "causation_id": "cause-2",
+  "actor": {
+    "actor_id": "svc:ingest",
+    "actor_type": "service"
+  },
+  "occurred_at": "2026-01-01T00:00:00Z",
+  "recorded_at": "2026-01-01T00:00:00Z",
+  "payload": {
+    "workflow_run_id": "wf-2",
+    "operation_name": "ingest_service",
+    "operation_version": "1.0.0"
+  }
+}

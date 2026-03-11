@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/canonical/base_envelope_v1.json",
+  "title": "CanonicalEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "canonical-envelope",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Additive optional metadata fields are allowed in v1.",
+    "breaking": "Removing or renaming required envelope keys is breaking and requires v2.",
+    "migration_required": "Migration is required when canonical envelope identity or payload requirements change."
+  },
+  "required": ["canonical_id", "ingest_record_ref", "canonical_payload"],
+  "properties": {
+    "canonical_id": {"type": "string", "minLength": 1},
+    "ingest_record_ref": {"type": "string", "format": "uuid"},
+    "canonical_payload": {"$ref": "object_families_v1.json#/$defs/canonical_record_payload"}
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/canonical/semantic_assertion_v1.json",
+  "title": "SemanticAssertionPayloadV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "domain-payload-semantic-assertion",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Optional assertion enrichments are additive in v1.",
+    "breaking": "Changing required state-machine semantics is breaking.",
+    "migration_required": "Migration is required when semantic state constraints change."
+  },
+  "required": ["canonical_record_ref", "state", "asserted_value"],
+  "properties": {
+    "canonical_record_ref": {"type": "string", "format": "uuid"},
+    "state": {"type": "string", "enum": ["asserted", "canonicalized", "inferred", "rejected", "blocked"]},
+    "asserted_value": {"type": "object"},
+    "canonicalized_value": {"type": "object"},
+    "inferred_value": {"type": "object"},
+    "rejected_reason": {"type": "string"}
+  }
+}

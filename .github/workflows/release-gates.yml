@@ -52,7 +52,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e '.[dev]'
       - name: Run contract conformance tests
-        run: pytest -q tests/unit/test_contract_schemas.py tests/unit/test_api_route_coverage.py tests/integration/test_api_endpoint_contracts.py
+        run: pytest -q tests/unit/test_contract_schemas.py tests/unit/test_contract_registry_drift.py tests/unit/test_schema_fixtures_validation.py tests/unit/test_api_route_coverage.py tests/integration/test_api_endpoint_contracts.py
 
   lineage-completeness:
     name: Lineage Completeness

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/events/canonical_record_created_v1.json",
+  "title": "CanonicalRecordCreatedEventV1",
+  "allOf": [
+    {"$ref": "base_envelope_v1.json"},
+    {
+      "type": "object",
+      "x-schema-family": "event-canonical-record-created",
+      "x-schema-version": "v1",
+      "x-compatibility-policy": {
+        "additive": "Optional payload fields can be added in v1.",
+        "breaking": "Changing required canonical identity fields is breaking.",
+        "migration_required": "Migration is required when canonical record linkage fields change."
+      },
+      "properties": {
+        "event_type": {"const": "canonical_record.created"},
+        "payload": {
+          "type": "object",
+          "required": ["canonical_id", "ingest_record_ref"],
+          "properties": {
+            "canonical_id": {"type": "string", "minLength": 1},
+            "ingest_record_ref": {"type": "string", "format": "uuid"}
+          }
+        }
+      }
+    }
+  ]
+}

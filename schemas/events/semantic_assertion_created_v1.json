@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/events/semantic_assertion_created_v1.json",
+  "title": "SemanticAssertionCreatedEventV1",
+  "allOf": [
+    {"$ref": "base_envelope_v1.json"},
+    {
+      "type": "object",
+      "x-schema-family": "event-semantic-assertion-created",
+      "x-schema-version": "v1",
+      "x-compatibility-policy": {
+        "additive": "Optional payload enrichments are additive in v1.",
+        "breaking": "Changing required assertion reference/state semantics is breaking.",
+        "migration_required": "Migration is required when semantic assertion identifiers or state payload requirements change."
+      },
+      "properties": {
+        "event_type": {"const": "semantic_assertion.created"},
+        "payload": {
+          "$ref": "../canonical/object_families_v1.json#/$defs/semantic_assertion_payload"
+        }
+      }
+    }
+  ]
+}

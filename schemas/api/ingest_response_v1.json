@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/api/ingest_response_v1.json",
+  "title": "IngestResponseContractV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "api-ingest-response",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": {
+    "additive": "Additional optional response diagnostics are additive in v1.",
+    "breaking": "Changing required status/envelope fields is breaking.",
+    "migration_required": "Migration is required when clients must consume new required response fields."
+  },
+  "required": ["status", "envelope", "validation_outcome"],
+  "properties": {
+    "status": {"type": "string"},
+    "envelope": {"type": "object"},
+    "version_metadata": {"type": "object", "additionalProperties": {"type": "string"}},
+    "validation_outcome": {"type": "string"},
+    "validation_reasons": {"type": "array", "items": {"type": "string"}},
+    "lineage_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["event_name", "record_type", "record_id"],
+        "properties": {
+          "event_name": {"type": "string"},
+          "record_type": {"type": "string"},
+          "record_id": {"type": "string"}
+        }
+      }
+    }
+  }
+}

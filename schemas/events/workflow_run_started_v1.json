@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/events/workflow_run_started_v1.json",
+  "title": "WorkflowRunStartedEventV1",
+  "allOf": [
+    {"$ref": "base_envelope_v1.json"},
+    {
+      "type": "object",
+      "x-schema-family": "event-workflow-run-started",
+      "x-schema-version": "v1",
+      "x-compatibility-policy": {
+        "additive": "Optional payload fields can be added in v1.",
+        "breaking": "Changing required payload keys or event_type value is breaking.",
+        "migration_required": "Migration is required when workflow payload shape changes."
+      },
+      "properties": {
+        "event_type": {"const": "workflow_run.started"},
+        "payload": {
+          "type": "object",
+          "required": ["workflow_run_id", "operation_name", "operation_version"],
+          "properties": {
+            "workflow_run_id": {"type": "string", "minLength": 1},
+            "operation_name": {"type": "string", "minLength": 1},
+            "operation_version": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    }
+  ]
+}
