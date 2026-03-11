@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-03-04T20:13:11.225611+00:00",
+  "generated_at": "2026-03-11T02:56:11.011629+00:00",
   "overall_status": "PASS",
   "metrics": [
     {
@@ -54,5 +54,5 @@
     "agent_escalations": 0,
     "agent_escalation_rate": 0.0
   },
-  "policy_denial_test_output": ".....                                                                    [100%]\n5 passed in 0.89s"
+  "policy_denial_test_output": ".....                                                                    [100%]\n5 passed in 0.88s"
 }
