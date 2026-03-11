@@ -1,0 +1,85 @@
+{
+  "wedge_id": "pbmc_assay_tnf_semantic_review",
+  "fixture_version": "1.0.0",
+  "pinned_versions": {
+    "parser": {
+      "name": "json-default-parser",
+      "version": "1.0.0"
+    },
+    "canonical_rules": [
+      {"name": "normalize_aliases", "version": "1.0.0"},
+      {"name": "normalize_units", "version": "1.0.0"},
+      {"name": "apply_canonical_forms", "version": "1.0.0"},
+      {"name": "apply_validations", "version": "1.0.0"}
+    ],
+    "semantic_rules": [
+      {"name": "normalize_aliases", "version": "1.0.0"}
+    ],
+    "ontology_snapshot": {
+      "id": "ontology.pbmc_cytokine.v2026-02-01",
+      "version": "2026-02-01",
+      "term_index": {
+        "tnf": [
+          "LOINC:89365-1",
+          "SNOMEDCT:415103009"
+        ]
+      }
+    }
+  },
+  "input": {
+    "payload": {
+      "sample_id": "PBMC-0001",
+      "subject_id": "SUBJ-7788",
+      "assay": "pbmc_flow_panel",
+      "analyte": "TNF",
+      "value": 24.7,
+      "unit": "pg/ml"
+    },
+    "media_type": "application/json",
+    "source_metadata": {
+      "source": "site-17-lims",
+      "tenant_id": "tenant-pbmc",
+      "data_policy_tier": "controlled",
+      "actor": "workflow:pbmc-import",
+      "submission_impacting": true
+    }
+  },
+  "expected": {
+    "canonical_output": {
+      "sample_id": "PBMC-0001",
+      "subject_id": "SUBJ-7788",
+      "assay": "pbmc_flow_panel",
+      "analyte": "tnf",
+      "value": 24.7,
+      "unit": "pg/ml",
+      "canonical_code": "lab.tnf.pg/ml",
+      "validation_issues": [],
+      "is_valid": true
+    },
+    "semantic_state": "rejected",
+    "semantic_rejected_reason": "ambiguous_mapping:tnf",
+    "review": {
+      "required": true,
+      "reason": "ambiguous_mapping:tnf",
+      "reason_codes": [
+        "ambiguous_mapping",
+        "submission_impacting_workflow"
+      ]
+    },
+    "lineage_query": {
+      "required_events": [
+        "workflow_run.started",
+        "canonical_record.created",
+        "semantic_assertion.created",
+        "workflow_run.agent_escalated",
+        "review_task.opened",
+        "workflow_run.completed"
+      ]
+    },
+    "retrieval": {
+      "lookup_canonical_id": "can-pbmc-tnf-001",
+      "expected_semantic_state": "rejected",
+      "expected_ontology_version": "2026-02-01"
+    }
+  }
+}
