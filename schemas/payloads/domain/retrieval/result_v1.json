@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/payloads/domain/retrieval/result_v1.json",
+  "title": "RetrievalResultPayloadV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "domain-payload-retrieval-result",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": "Retrieval quality envelope is append-only in v1; renaming quality metrics requires v2.",
+  "required": ["records", "quality_event"],
+  "properties": {
+    "records": {"type": "array", "items": {"type": "object", "additionalProperties": true}},
+    "quality_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["retrieval_type", "latency_ms", "hit_count", "hit_quality", "stale_index_detected"],
+      "properties": {
+        "retrieval_type": {"type": "string"},
+        "latency_ms": {"type": "number"},
+        "hit_count": {"type": "integer", "minimum": 0},
+        "hit_quality": {"type": "number"},
+        "stale_index_detected": {"type": "boolean"}
+      }
+    }
+  }
+}

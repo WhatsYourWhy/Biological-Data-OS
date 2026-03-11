@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/envelopes/events/base_v1.json",
+  "title": "BaseEventEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "base-event-envelope",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": "Event envelope metadata can grow additively in v1; changing semantic meaning or dropping required fields requires v2.",
+  "required": ["event_name", "operation_name", "operation_version", "workflow_run_id", "metadata", "input_refs", "output_refs"],
+  "properties": {
+    "event_name": {"type": "string", "minLength": 1},
+    "operation_name": {"type": "string", "minLength": 1},
+    "operation_version": {"type": "string", "minLength": 1},
+    "workflow_run_id": {"type": "string", "minLength": 1},
+    "metadata": {"type": "object", "additionalProperties": true},
+    "input_refs": {
+      "type": "array",
+      "items": {"$ref": "../../payloads/domain/lineage/record_reference_v1.json"}
+    },
+    "output_refs": {
+      "type": "array",
+      "items": {"$ref": "../../payloads/domain/lineage/record_reference_v1.json"}
+    }
+  }
+}

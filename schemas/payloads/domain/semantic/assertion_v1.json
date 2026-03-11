@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/payloads/domain/semantic/assertion_v1.json",
+  "title": "SemanticAssertionPayloadV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "domain-payload-semantic-assertion",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": "State machine states are fixed for v1; introducing new required state-dependent fields requires v2.",
+  "required": ["canonical_record_ref", "state", "asserted_value"],
+  "properties": {
+    "canonical_record_ref": {"type": "string", "format": "uuid"},
+    "state": {"type": "string", "enum": ["asserted", "canonicalized", "inferred", "rejected", "blocked"]},
+    "asserted_value": {"type": "object", "additionalProperties": true},
+    "canonicalized_value": {"type": ["object", "null"], "additionalProperties": true},
+    "inferred_value": {"type": ["object", "null"], "additionalProperties": true},
+    "rejected_reason": {"type": ["string", "null"]}
+  }
+}

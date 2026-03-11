@@ -18,6 +18,7 @@ from app.persistence.repositories.lineage_repository import LineageRepository
 from app.persistence.repositories.workflow_repository import WorkflowRepository
 from app.services.errors import LineageCompletenessError, LineageEventTypeError
 from app.services.lineage_policy import CRITICAL_LINEAGE_EVENT_TYPES, validate_required_events
+from app.services.schema_registry import validate_runtime_contract
 
 
 class LineageService:
@@ -41,14 +42,29 @@ class LineageService:
     ) -> LineageEvent:
         if event_name not in CRITICAL_LINEAGE_EVENT_TYPES and event_name.startswith(("workflow_run.", "review_task.", "semantic_assertion.")):
             raise LineageEventTypeError(f"unregistered_critical_lineage_event:{event_name}")
+        event_metadata = dict(metadata or {})
+        normalized_input_refs = list(input_refs or [])
+        normalized_output_refs = list(output_refs or [])
+        validate_runtime_contract(
+            "base-event-envelope",
+            {
+                "event_name": event_name,
+                "operation_name": operation_name,
+                "operation_version": operation_version,
+                "workflow_run_id": workflow_run_id,
+                "metadata": event_metadata,
+                "input_refs": [ref.model_dump(mode="json") for ref in normalized_input_refs],
+                "output_refs": [ref.model_dump(mode="json") for ref in normalized_output_refs],
+            },
+        )
         event = LineageEvent(
             event_name=event_name,
             operation_name=operation_name,
             operation_version=operation_version,
             workflow_run_id=workflow_run_id,
-            metadata=dict(metadata or {}),
-            input_refs=list(input_refs or []),
-            output_refs=list(output_refs or []),
+            metadata=event_metadata,
+            input_refs=normalized_input_refs,
+            output_refs=normalized_output_refs,
         )
         if self._lineage_repository is None or self._workflow_repository is None:
             with self._lock:

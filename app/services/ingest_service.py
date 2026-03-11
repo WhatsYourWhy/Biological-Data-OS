@@ -24,6 +24,7 @@ from app.services.errors import (
 from app.services.observability_service import ObservabilityService
 from app.services.raw_store import RawArtifact, RawStoreService
 from app.services.replay_service import ReplayVerificationService
+from app.services.schema_registry import validate_runtime_contract
 from app.services.validation_pipeline import ValidationPipeline
 from app.trust_plane import TrustPlaneGateway
 
@@ -180,6 +181,15 @@ class IngestService:
                     metadata={"validation": structural_validation.as_dict(), "causation_id": causation_id},
                 )
                 try:
+                    validate_runtime_contract(
+                        "domain-payload-ingest-envelope",
+                        {
+                            "media_type": media_type,
+                            "source_metadata": source_metadata,
+                            "schema_version": schema_version,
+                            "payload": parsed,
+                        },
+                    )
                     IngestEnvelopeContract(
                         media_type=media_type,
                         source_metadata=source_metadata,
@@ -231,6 +241,14 @@ class IngestService:
                         input_refs=[RecordReference(record_type=RecordType.INGEST, record_id=ingest_record.id)],
                     )
                     raise
+                validate_runtime_contract(
+                    "canonical-envelope",
+                    {
+                        "canonical_id": canonical_record.canonical_id,
+                        "ingest_record_ref": str(canonical_record.ingest_record_ref),
+                        "canonical_payload": canonical_record.canonical_payload,
+                    },
+                )
                 CanonicalRecordContract(
                     canonical_id=canonical_record.canonical_id,
                     ingest_record_ref=canonical_record.ingest_record_ref,

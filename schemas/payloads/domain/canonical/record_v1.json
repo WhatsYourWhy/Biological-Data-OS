@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/payloads/domain/canonical/record_v1.json",
+  "title": "CanonicalRecordPayloadV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "domain-payload-canonical-record",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": "Canonical payload shape keeps required lab fields stable in v1; changing required clinical dimensions requires v2.",
+  "required": ["canonical_id", "ingest_record_ref", "canonical_payload"],
+  "properties": {
+    "canonical_id": {"type": "string", "minLength": 1},
+    "ingest_record_ref": {"type": "string", "format": "uuid"},
+    "canonical_payload": {
+      "type": "object",
+      "required": ["sample_id", "analyte", "value", "unit"],
+      "additionalProperties": true,
+      "properties": {
+        "sample_id": {"type": "string"},
+        "analyte": {"type": "string"},
+        "value": {},
+        "unit": {"type": "string"}
+      }
+    }
+  }
+}

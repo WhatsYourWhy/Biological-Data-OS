@@ -19,6 +19,7 @@ from app.rules import (
 )
 from app.services.errors import CanonicalPromotionBlockedError
 from app.services.validation_pipeline import ValidationPipeline
+from app.services.schema_registry import validate_runtime_contract
 from app.policy import PolicyContext
 from app.trust_plane import TrustPlaneGateway
 
@@ -67,6 +68,14 @@ class CanonicalizationService:
         if not policy_decision.allowed:
             raise CanonicalPromotionBlockedError(policy_decision.reason_code.value)
 
+        validate_runtime_contract(
+            "canonical-envelope",
+            {
+                "canonical_id": canonical_id,
+                "ingest_record_ref": str(ingest_record.id),
+                "canonical_payload": result.payload,
+            },
+        )
         return CanonicalRecord(
             canonical_id=canonical_id,
             ingest_record_ref=ingest_record.id,
@@ -110,6 +119,15 @@ class CanonicalizationService:
         batch_id: str,
         schema_version: str = "v1",
     ) -> IngestRecord:
+        validate_runtime_contract(
+            "domain-payload-ingest-envelope",
+            {
+                "media_type": "application/json",
+                "source_metadata": {},
+                "schema_version": schema_version,
+                "payload": payload,
+            },
+        )
         return IngestRecord(
             source_record_ref=source_record_ref,
             normalized_payload=dict(payload),
