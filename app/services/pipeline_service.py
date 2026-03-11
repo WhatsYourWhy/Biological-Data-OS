@@ -14,6 +14,7 @@ from app.domain.semantic import SemanticAssertion
 from app.services.errors import IdempotencyConflictError, PolicyCheckFailedError, UnresolvedSemanticMappingError
 from app.services.escalation_service import EscalationTriggerService
 from app.services.ingest_service import IngestEnvelope, IngestService
+from app.services.interfaces import LineageContract, SemanticResolutionContract
 from app.services.observability_service import ObservabilityService
 from app.services.review_service import ReviewService
 from app.services.semantic_resolution_service import SemanticResolutionService
@@ -51,9 +52,9 @@ class PipelineService:
         self,
         *,
         ingest_service: IngestService | None = None,
-        semantic_service: SemanticResolutionService | None = None,
+        semantic_service: SemanticResolutionContract | None = None,
         review_service: ReviewService | None = None,
-        lineage_service=None,
+        lineage_service: LineageContract | None = None,
         trust_plane: TrustPlaneGateway | None = None,
         escalation_service: EscalationTriggerService | None = None,
         observability_service: ObservabilityService | None = None,

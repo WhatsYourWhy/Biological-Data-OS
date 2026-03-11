@@ -9,11 +9,14 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal
 from app.persistence.repositories.runtime_state_repository import InMemoryReviewRuntimeRepository
 from app.services.ingest_service import IngestService
+from app.services.interfaces import ArtifactRegistry, CanonicalizationContract, LineageContract, SemanticResolutionContract
 from app.services.lineage_service import LineageService
 from app.services.observability_service import ObservabilityService
 from app.services.pipeline_service import PipelineService
 from app.services.raw_store import FileSystemObjectStorage, InMemoryObjectStorage, RawStoreService
 from app.services.review_service import ReviewService
+from app.services.semantic_resolution_service import SemanticResolutionService
+from app.services.canonicalization_service import CanonicalizationService
 
 
 class RuntimeContainer:
@@ -25,7 +28,9 @@ class RuntimeContainer:
         else:
             object_storage = InMemoryObjectStorage()
 
-        self.raw_store = RawStoreService(storage=object_storage)
+        self.artifact_registry: ArtifactRegistry = RawStoreService(storage=object_storage)
+        self.canonicalization: CanonicalizationContract = CanonicalizationService()
+        self.semantic_resolution: SemanticResolutionContract = SemanticResolutionService()
         self.observability_service = ObservabilityService()
         self.review_runtime_repository = InMemoryReviewRuntimeRepository()
 
@@ -47,13 +52,13 @@ def get_request_session() -> Generator[Session, None, None]:
         session.close()
 
 
-def get_lineage_service(session: Session = Depends(get_request_session)) -> LineageService:
+def get_lineage_service(session: Session = Depends(get_request_session)) -> LineageContract:
     return LineageService(session=session)
 
 
 def get_review_service(
     container: RuntimeContainer = Depends(get_runtime_container),
-    lineage_service: LineageService = Depends(get_lineage_service),
+    lineage_service: LineageContract = Depends(get_lineage_service),
 ) -> ReviewService:
     return ReviewService(
         lineage_service=lineage_service,
@@ -64,10 +69,11 @@ def get_review_service(
 
 def get_ingest_service(
     container: RuntimeContainer = Depends(get_runtime_container),
-    lineage_service: LineageService = Depends(get_lineage_service),
+    lineage_service: LineageContract = Depends(get_lineage_service),
 ) -> IngestService:
     return IngestService(
-        raw_store=container.raw_store,
+        raw_store=container.artifact_registry,
+        canonicalization_service=container.canonicalization,
         lineage_service=lineage_service,
         observability_service=container.observability_service,
     )
@@ -75,10 +81,13 @@ def get_ingest_service(
 
 def get_pipeline_service(
     container: RuntimeContainer = Depends(get_runtime_container),
-    lineage_service: LineageService = Depends(get_lineage_service),
+    lineage_service: LineageContract = Depends(get_lineage_service),
     review_service: ReviewService = Depends(get_review_service),
+    ingest_service: IngestService = Depends(get_ingest_service),
 ) -> PipelineService:
     return PipelineService(
+        ingest_service=ingest_service,
+        semantic_service=container.semantic_resolution,
         lineage_service=lineage_service,
         review_service=review_service,
         observability_service=container.observability_service,

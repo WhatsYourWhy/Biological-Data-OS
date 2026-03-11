@@ -12,6 +12,7 @@ from app.domain.enums import RecordType
 from app.domain.ingest import IngestRecord
 from app.policy import PolicyContext
 from app.services.canonicalization_service import CanonicalizationService
+from app.services.interfaces import ArtifactRegistry, CanonicalizationContract
 from app.services.contracts import CanonicalRecordContract, IngestEnvelopeContract
 from app.services.errors import (
     CanonicalPromotionBlockedError,
@@ -40,8 +41,8 @@ class IngestService:
     def __init__(
         self,
         *,
-        raw_store: RawStoreService | None = None,
-        canonicalization_service: CanonicalizationService | None = None,
+        raw_store: ArtifactRegistry | None = None,
+        canonicalization_service: CanonicalizationContract | None = None,
         trust_plane: TrustPlaneGateway | None = None,
         lineage_service=None,
         policy_evaluator=None,
