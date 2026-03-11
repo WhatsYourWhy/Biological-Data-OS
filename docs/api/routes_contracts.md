@@ -1,19 +1,38 @@
 # API Route Contracts
 
+## Active HTTP route groups
+
+The router currently mounts:
+
+- `GET /health`
+- `GET /ready`
+- `POST /ingest/`
+- `GET|POST|PATCH|DELETE /sources...`
+- `GET /canonical-records/`
+- `GET /semantic-assertions/`
+- `POST /semantic-artifacts/...`
+- `GET /review/`
+- `GET /review/observability`
+- `GET /lineage/`
+- `GET /lineage/audit-export/{workflow_run_id}`
+- `GET /workflows/`
+- `GET /workflows/observability`
+- `GET /workflows/validation/outcomes/by-source-family`
+- `GET /workflows/validation/outcomes/by-connector-version`
+- `GET /workflows/semantic/staleness/by-object-kind`
+
 ## Uniform response metadata
 
-Key data-bearing routes now include consistent contract metadata:
+Data-bearing routes expose consistent metadata fields where applicable:
 
 - `version_metadata`
   - `contract_version`
   - `service_version`
 - `validation_outcome`
 - `validation_reasons`
-- evidence / lineage links (`lineage_references` or `lineage_links`)
+- lineage evidence (`lineage_references` or `lineage_links`)
 
-### `POST /ingest/`
-
-Example success response:
+### `POST /ingest/` success shape
 
 ```json
 {
@@ -40,54 +59,13 @@ Example success response:
 }
 ```
 
-### `GET /canonical-records/`
+### `GET /canonical-records/` and `GET /semantic-assertions/`
 
-Each record includes `version`, validation, provenance, and lineage links:
-
-```json
-{
-  "records": [
-    {
-      "canonical_id": "can-1",
-      "record_id": "1fdb...",
-      "version": {"current": 2, "latest_seen": 2},
-      "version_metadata": {"contract_version": "v1", "service_version": "1.0.0"},
-      "validation_outcome": "pass_with_warnings",
-      "validation_reasons": ["value_outside_reference_range"],
-      "quality_summary": {"missing_fields": []},
-      "provenance_summary": {"resolver_version": "resolver-v2"},
-      "lineage_links": {"workflow_run_id": "wf-22"}
-    }
-  ]
-}
-```
-
-### `GET /semantic-assertions/`
-
-Each assertion includes version + validation + lineage evidence:
-
-```json
-{
-  "assertions": [
-    {
-      "assertion_id": "assertion-1",
-      "assertion_version": 3,
-      "canonical_record_id": "1fdb...",
-      "state": "canonicalized",
-      "version_metadata": {"contract_version": "v1", "service_version": "1.0.0"},
-      "validation_outcome": "pass",
-      "validation_reasons": [],
-      "quality_summary": {"validation_stages": ["semantic_resolvability"]},
-      "provenance_summary": {"ontology_version": "loinc-2026-01"},
-      "lineage_links": {"workflow_run_id": "wf-22"}
-    }
-  ]
-}
-```
+Both responses return typed lists (`records` / `assertions`) with version, validation, provenance, and lineage link metadata.
 
 ## Error contract
 
-Policy and validation failures use a typed model:
+Policy and validation failures use a typed model under `detail`:
 
 ```json
 {
@@ -102,13 +80,14 @@ Policy and validation failures use a typed model:
 }
 ```
 
-Supported typed error code families:
+Supported error code families:
 
 - `policy_denial`
 - `unresolved_mapping`
 - `validation_rejection`
 - `replay_drift`
 
-## Event payload reason-code fields
+## Notes on partial endpoints
 
-`semantic_assertion.created` and `workflow_run.blocked` lineage events include `reason_codes` to align with escalation/audit contract checks.
+- `GET /workflows/` is intentionally minimal and currently returns an empty list placeholder.
+- Retrieval operations (`lookup_record`, `filter_cohort`, `semantic_search`, `traverse_lineage`) are currently service-level APIs and are not mounted as HTTP routes.

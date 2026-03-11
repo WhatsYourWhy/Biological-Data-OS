@@ -1,32 +1,33 @@
 # Biological Data OS (V1 Reference Monolith)
 
-Biological Data OS is a FastAPI + SQLAlchemy reference implementation for deterministic-first biological data ingestion, semantic resolution, and lineage-backed trust workflows.
+Biological Data OS is a FastAPI + SQLAlchemy reference implementation for deterministic-first biological data ingestion, semantic resolution, lineage-backed trust workflows, and service-level retrieval.
 
 ## Current architecture status
 
-The repository is currently in a **V1 monolith scaffold** state with the core trust-plane pipeline implemented end-to-end in-process.
+The repository is a **V1 monolith** with an end-to-end in-process trust-plane pipeline and database-backed persistence.
 
 ### Implemented now
-- **API layer** with domain route groups under `app/api/routes/` (`/ingest`, `/canonical-records`, `/semantic-assertions`, `/review`, `/lineage`, `/workflows`, `/sources`).
-- **Domain contracts** in `app/domain/` for ingest, canonical, semantic, review, and lineage entities.
-- **Service orchestration** in `app/services/` with deterministic ingest/canonicalization, semantic resolution, review task lifecycle, replay verification, and lineage emission.
-- **Persistence + migrations** via SQLAlchemy repositories in `app/persistence/` and Alembic revisions under `migrations/versions/`.
-- **Coverage** via unit/integration/persistence tests in `tests/`.
+- **HTTP API** route groups under `app/api/routes/`: `/health`, `/ready`, `/ingest`, `/sources`, `/canonical-records`, `/semantic-assertions`, `/semantic-artifacts`, `/review`, `/lineage`, and `/workflows`.
+- **Service orchestration** in `app/services/` for ingest/canonicalization, semantic resolution, review lifecycle, lineage emission, observability, and retrieval workflows.
+- **Persistence + migrations** via SQLAlchemy repositories in `app/persistence/` and Alembic revisions in `migrations/versions/`.
+- **Coverage** via unit, integration, architecture, and persistence tests in `tests/`.
 
-### In progress / partial
-- Some HTTP route handlers are intentionally lightweight placeholders (for example ingest/workflow listing routes), while the primary business workflow is exercised through service-layer orchestration and tests.
+### Current limitations
+- `GET /workflows/` currently returns an empty placeholder listing (`{"workflows": []}`), while observability and validation dashboard endpoints are implemented.
+- Default runtime wiring keeps review runtime queue state in-memory (`InMemoryReviewRuntimeRepository`) unless extended by higher-level integrations.
+- `docker-compose.yml` references a Dockerfile that is not currently present in this repository.
 
 ## Repository map
 
 - `app/api/` – FastAPI routers and route handlers.
 - `app/domain/` – typed contracts and enums.
-- `app/services/` – ingest/canonical/semantic/review/lineage/replay services.
+- `app/services/` – ingest/canonical/semantic/review/lineage/retrieval services.
 - `app/rules/` – deterministic transformation rules and normalization.
 - `app/policy/` – trust/policy evaluator primitives.
 - `app/persistence/` – SQLAlchemy models and repositories.
 - `migrations/` – Alembic environment and schema revisions.
-- `docs/` – architecture notes, lifecycle docs, runbooks, and release checklist.
-- `tests/` – unit, integration, and persistence tests.
+- `docs/` – architecture notes, API contracts, runbooks, and release workflows.
+- `tests/` – unit, integration, architecture, and persistence tests.
 
 ## Setup
 
@@ -79,53 +80,16 @@ pytest -q
 
 ## Core workflows
 
-### 1) Ingestion lifecycle
-`PipelineService.run` calls `IngestService.ingest`, which:
-1. emits `workflow_run.started`
-2. evaluates ingest access policy
-3. stores immutable raw artifact
-4. validates parser + schema envelope
-5. creates ingest record
-6. canonicalizes into canonical record
-7. verifies replay hash stability
-8. emits completion lineage events
+- Ingestion lifecycle: `docs/ingestion_lifecycle.md`
+- Canonicalization pipeline: `docs/canonicalization_pipeline.md`
+- Semantic resolution: `docs/semantic_resolution.md`
+- Review workflow: `docs/review_workflow.md`
+- Lineage querying and audit export: `docs/lineage_querying.md`
 
-Reference: `docs/ingestion_lifecycle.md`.
-
-### 2) Canonicalization pipeline
-Canonicalization is deterministic-first and rule-driven:
-- structured ingest payload enters `CanonicalizationService`
-- rules normalize aliases/units and enforce contract shape
-- promotion policy checks gate canonical record creation
-
-Reference: `docs/canonicalization_pipeline.md`.
-
-### 3) Semantic resolution
-Semantic resolution executes in priority order:
-1. deterministic dictionary match
-2. ambiguity escalation (`REJECTED` + review task)
-3. ranked/inferred fallback
-4. unresolved mapping hard block (`BLOCKED`)
-
-Reference: `docs/semantic_resolution.md`.
-
-### 4) Review workflow
-Review tasks open for ambiguous semantic assertions and can be resolved by authorized actors. Resolution emits policy and lineage events.
-
-Reference: `docs/review_workflow.md`.
-
-### 5) Lineage querying and audit export
-Lineage APIs support:
-- event prefix filtering
-- workflow-scoped timelines
-- entity-scoped timelines (`record_type` + `record_id`)
-- workflow audit bundle export
-
-Reference: `docs/lineage_querying.md`.
-
-## Runbooks and release operations
+## Operations and release docs
 
 - Incident runbooks: `docs/runbooks/`
 - Migration operations: `docs/operations/migrations.md`
 - Release validation checklist: `docs/release_checklist.md`
 - Current release scope/limits: `docs/current_release_scope.md`
+- Archived docs and superseded notes: `docs/archive/README.md`

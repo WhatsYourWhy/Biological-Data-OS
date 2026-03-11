@@ -29,7 +29,7 @@ Use this mandatory template before tagging, promoting, or announcing a release.
 - Gate condition: **policy checks precede transitions and required lineage artifacts are present**.
 
 ### 1.5 Stability scorecard review gate (required before release cut)
-- [ ] Generate and review latest stability scorecard (`docs/reports/stability_scorecard_latest.md`).
+- [ ] Generate and review latest stability scorecard (`python scripts/stability_scorecard.py`).
 - [ ] Confirm all scorecard indicators are green OR add approved mitigation notes in `docs/releases/vX.Y.Z/stability-scorecard-review.md`.
 - Gate condition: **defect reopen rate, ingestion reliability, ambiguity rate, and policy-denial correctness reviewed before cutting release**.
 
@@ -40,12 +40,13 @@ Use this mandatory template before tagging, promoting, or announcing a release.
   - `docs/releases/vX.Y.Z/bug-waivers.md`.
 - Gate condition: **release is blocked when any P0/P1 is open without explicit waiver**.
 
-### 1.7 Documentation completeness gate
-- [ ] `docs/current_release_scope.md` updated.
-- [ ] `docs/validation_matrix.md` updated with latest evidence.
-- [ ] `docs/trust_plane_validation.md` updated with latest evidence.
+### 1.7 Documentation freshness gate
+- [ ] Complete `docs/doc_freshness_checklist.md` for this release.
+- [ ] `README.md`, `docs/architecture.md`, and `docs/current_release_scope.md` reflect current routes/runtime limitations.
+- [ ] API docs (`docs/api/routes_contracts.md`, `docs/api/retrieval.md`) reflect current HTTP/service behavior.
+- [ ] Runbooks reference only active endpoints and scripts.
 - [ ] Release evidence archive populated in `docs/releases/vX.Y.Z/`, including `execution-confirmation.md`.
-- Gate condition: **all release-critical docs are current and traceable**.
+- Gate condition: **release-critical docs are current, non-duplicative, and traceable to code/tests**.
 
 ## 2) Release evidence archive (required)
 Create and store all evidence in a versioned folder:
