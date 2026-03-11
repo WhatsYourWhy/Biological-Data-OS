@@ -67,6 +67,11 @@ class LineageService:
             "operation_version": operation_version,
             "workflow_run_id": workflow_run_id,
             "metadata": event_metadata,
+            "input_refs": normalized_input_refs,
+            "output_refs": normalized_output_refs,
+        }
+        serializable_payload = {
+            **envelope_payload,
             "input_refs": [ref.model_dump(mode="json") for ref in normalized_input_refs],
             "output_refs": [ref.model_dump(mode="json") for ref in normalized_output_refs],
         }
@@ -82,7 +87,7 @@ class LineageService:
                 "actor": event_actor.model_dump(mode="json"),
                 "occurred_at": occurred_at.isoformat(),
                 "recorded_at": occurred_at.isoformat(),
-                "payload": envelope_payload,
+                "payload": serializable_payload,
             },
         )
         event = LineageEvent(
@@ -141,7 +146,7 @@ class LineageService:
         input_refs = [self._dict_to_ref(ref) for ref in model.input_refs]
         output_refs = [self._dict_to_ref(ref) for ref in model.output_refs]
         metadata = dict(model.event_metadata)
-        actor = metadata.get("actor") or {"actor_id": model.operation_name, "actor_type": "service"}
+        actor = self._normalize_actor(metadata.get("actor"), default_actor_id=model.operation_name)
         return LineageEvent(
             event_id=str(metadata.get("event_id") or model.id),
             event_type=canonicalize_event_type(model.event_name),
@@ -149,7 +154,7 @@ class LineageService:
             tenant_id=str(metadata.get("tenant_id") or "default"),
             correlation_id=str(metadata.get("correlation_id") or workflow_run_id),
             causation_id=str(metadata.get("causation_id") or f"wf:{workflow_run_id}:{model.event_name}"),
-            actor=EventActor(**actor),
+            actor=actor,
             occurred_at=datetime.fromisoformat(str(metadata.get("occurred_at") or model.created_at.isoformat())),
             recorded_at=datetime.fromisoformat(str(metadata.get("recorded_at") or model.created_at.isoformat())),
             payload={
@@ -165,6 +170,19 @@ class LineageService:
     @staticmethod
     def _dict_to_ref(value: dict[str, Any]) -> RecordReference:
         return RecordReference(record_type=RecordType(value["record_type"]), record_id=UUID(str(value["record_id"])))
+
+    @staticmethod
+    def _normalize_actor(actor: Any, *, default_actor_id: str) -> EventActor:
+        if isinstance(actor, EventActor):
+            return actor
+        if isinstance(actor, dict):
+            return EventActor(
+                actor_id=str(actor.get("actor_id") or actor.get("id") or default_actor_id),
+                actor_type=str(actor.get("actor_type") or "service"),
+            )
+        if actor:
+            return EventActor(actor_id=str(actor), actor_type="service")
+        return EventActor(actor_id=default_actor_id, actor_type="service")
 
     def list_events(self, *, event_prefix: str | None = None) -> list[LineageEvent]:
         if self._session is None:
