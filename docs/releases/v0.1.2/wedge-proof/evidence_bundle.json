@@ -1,0 +1,65 @@
+{
+  "wedge_id": "pbmc_assay_tnf_semantic_review",
+  "release_version": "v0.1.2",
+  "execution": {
+    "test_command": "pytest tests/integration/test_pbmc_tnf_wedge_e2e.py",
+    "artifacts": [
+      "canonical_object",
+      "semantic_mapping",
+      "review_artifact",
+      "lineage_query_result",
+      "retrieval_output"
+    ]
+  },
+  "pinned_versions": {
+    "parser": "json-default-parser@1.0.0",
+    "canonical_rules": [
+      "normalize_aliases@1.0.0",
+      "normalize_units@1.0.0",
+      "apply_canonical_forms@1.0.0",
+      "apply_validations@1.0.0"
+    ],
+    "semantic_rules": [
+      "normalize_aliases@1.0.0"
+    ],
+    "ontology_snapshot": "ontology.pbmc_cytokine.v2026-02-01"
+  },
+  "expected_outputs": {
+    "canonical_output": {
+      "sample_id": "PBMC-0001",
+      "subject_id": "SUBJ-7788",
+      "assay": "pbmc_flow_panel",
+      "analyte": "tnf",
+      "value": 24.7,
+      "unit": "pg/ml",
+      "canonical_code": "lab.tnf.pg/ml",
+      "validation_issues": [],
+      "is_valid": true
+    },
+    "semantic": {
+      "state": "rejected",
+      "rejected_reason": "ambiguous_mapping:tnf"
+    },
+    "review": {
+      "status": "open",
+      "reason": "ambiguous_mapping:tnf",
+      "reason_codes": [
+        "ambiguous_mapping",
+        "submission_impacting_workflow"
+      ]
+    },
+    "lineage_required_events": [
+      "workflow_run.started",
+      "canonical_record.created",
+      "semantic_assertion.created",
+      "workflow_run.agent_escalated",
+      "review_task.opened",
+      "workflow_run.completed"
+    ],
+    "retrieval": {
+      "canonical_id": "can-pbmc-tnf-001",
+      "semantic_state": "rejected",
+      "ontology_version": "2026-02-01"
+    }
+  }
+}
