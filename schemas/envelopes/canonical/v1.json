@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/envelopes/canonical/v1.json",
+  "title": "CanonicalEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "canonical-envelope",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": "Additive-only minor fields are allowed within v1; removing/renaming required fields requires v2.",
+  "required": ["canonical_id", "ingest_record_ref", "canonical_payload"],
+  "properties": {
+    "canonical_id": {"type": "string", "minLength": 1},
+    "ingest_record_ref": {"type": "string", "format": "uuid"},
+    "canonical_payload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["sample_id", "analyte", "value", "unit"],
+      "properties": {
+        "sample_id": {"type": "string"},
+        "analyte": {"type": "string"},
+        "value": {},
+        "unit": {"type": "string"}
+      }
+    }
+  }
+}

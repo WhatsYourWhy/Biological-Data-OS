@@ -17,6 +17,7 @@ from app.persistence.models import (
     SemanticAssertionModel,
     WorkflowRunModel,
 )
+from app.services.schema_registry import validate_runtime_contract
 
 
 @dataclass(frozen=True)
@@ -425,6 +426,19 @@ class RetrievalService:
             hit_count=len(records),
             hit_quality=quality,
             stale_index_detected=self._is_index_stale(),
+        )
+        validate_runtime_contract(
+            "domain-payload-retrieval-result",
+            {
+                "records": records,
+                "quality_event": {
+                    "retrieval_type": event.retrieval_type,
+                    "latency_ms": event.latency_ms,
+                    "hit_count": event.hit_count,
+                    "hit_quality": event.hit_quality,
+                    "stale_index_detected": event.stale_index_detected,
+                },
+            },
         )
         self.observability.record(event)
         return RetrievalResult(records=records, quality_event=event)

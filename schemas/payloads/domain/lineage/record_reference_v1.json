@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/payloads/domain/lineage/record_reference_v1.json",
+  "title": "RecordReferencePayloadV1",
+  "type": "object",
+  "additionalProperties": false,
+  "x-schema-family": "domain-payload-lineage-record-reference",
+  "x-schema-version": "v1",
+  "x-compatibility-policy": "Enum expansion is additive in v1; removing enum values or changing identifier formats requires v2.",
+  "required": ["record_type", "record_id"],
+  "properties": {
+    "record_type": {"type": "string"},
+    "record_id": {"type": "string", "format": "uuid"}
+  }
+}

@@ -11,6 +11,7 @@ from app.domain.semantic import SemanticAssertion
 from app.rules import RuleEngine, RuleSpec, normalize_aliases
 from app.services.contracts import SemanticAssertionContract
 from app.services.validation_pipeline import ValidationPipeline
+from app.services.schema_registry import validate_runtime_contract
 from app.policy import PolicyContext
 from app.trust_plane import TrustPlaneGateway
 
@@ -42,6 +43,17 @@ class SemanticResolutionService:
         return tuple(self.term_index.get(analyte, []))
 
     def _validate_contract(self, assertion: SemanticAssertion) -> None:
+        validate_runtime_contract(
+            "domain-payload-semantic-assertion",
+            {
+                "canonical_record_ref": str(assertion.canonical_record_ref),
+                "state": assertion.state,
+                "asserted_value": assertion.asserted_value,
+                "canonicalized_value": assertion.canonicalized_value,
+                "inferred_value": assertion.inferred_value,
+                "rejected_reason": assertion.rejected_reason,
+            },
+        )
         SemanticAssertionContract(
             canonical_record_ref=assertion.canonical_record_ref,
             state=assertion.state,
