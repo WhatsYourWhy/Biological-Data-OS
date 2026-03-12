@@ -18,6 +18,7 @@ class PolicyReasonCode(StrEnum):
     REVIEW_ACTOR_UNAUTHORIZED = "review_actor_unauthorized"
     REVIEW_DECISION_INVALID = "review_decision_invalid"
     GOVERNED_REVIEW_REQUIRED = "governed_review_required"
+    REVIEW_RECORD_REQUIRED = "review_record_required"
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,8 @@ class PolicyEvaluator:
         allow_regulated_output: bool = False,
         requires_governed_review: bool = False,
         governed_review_completed: bool = False,
+        requires_review_record: bool = False,
+        review_record_completed: bool = False,
         context: PolicyContext | None = None,
     ) -> PolicyDecision:
         policy_context = context or PolicyContext(
@@ -161,6 +164,25 @@ class PolicyEvaluator:
         context_decision = self._evaluate_context(check_point="canonicalization.promotion", context=policy_context)
         if context_decision is not None:
             return context_decision
+        if requires_review_record and not review_record_completed:
+            return PolicyDecision(
+                check_point="canonicalization.promotion",
+                allowed=False,
+                reason_code=PolicyReasonCode.REVIEW_RECORD_REQUIRED,
+                details={
+                    "requires_review_record": requires_review_record,
+                    "review_record_completed": review_record_completed,
+                },
+                provenance=self._build_provenance(
+                    check_point="canonicalization.promotion",
+                    inputs={
+                        "context": asdict(policy_context),
+                        "requires_review_record": requires_review_record,
+                        "review_record_completed": review_record_completed,
+                    },
+                ),
+            )
+
         if requires_governed_review and not governed_review_completed:
             return PolicyDecision(
                 check_point="canonicalization.promotion",

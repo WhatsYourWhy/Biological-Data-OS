@@ -5,6 +5,7 @@ import pytest
 
 from app.services.errors import CanonicalPromotionBlockedError, PolicyCheckFailedError
 from app.services.ingest_service import IngestService
+from app.domain.enums import ReviewType
 from app.services.review_service import ReviewService
 
 
@@ -81,3 +82,28 @@ def test_review_resolution_context_denied_for_unrecognized_tier() -> None:
             tenant_id="tenant-a",
             data_policy_tier="sensitive",
         )
+
+
+def test_inferred_promotion_approval_requires_review_record_artifacts() -> None:
+    service = ReviewService()
+    task = service.open_task(
+        semantic_assertion_ref=UUID("33333333-3333-3333-3333-333333333333"),
+        reason="escalation_trigger:sensitive_join",
+        review_type=ReviewType.INFERRED_PROMOTION,
+    )
+
+    with pytest.raises(PolicyCheckFailedError, match="review_record_required"):
+        service.resolve_task(task.id, actor="reviewer:1", decision="approved")
+
+
+def test_ambiguous_mapping_approval_requires_review_record_artifacts() -> None:
+    service = ReviewService()
+    task = service.open_task(
+        semantic_assertion_ref=UUID("44444444-4444-4444-4444-444444444444"),
+        reason="ambiguous_mapping:crp",
+        review_type=ReviewType.SEMANTIC_MAPPING,
+        reason_codes=["ambiguous_mapping"],
+    )
+
+    with pytest.raises(PolicyCheckFailedError, match="review_record_required"):
+        service.resolve_task(task.id, actor="reviewer:1", decision="approved")

@@ -111,6 +111,7 @@ class ReviewService:
         resolution_evidence_refs: list[str] | None = None,
         affects_canonical_version_refs: list[str] | None = None,
         affects_semantic_version_refs: list[str] | None = None,
+        affects_lineage_event_refs: list[str] | None = None,
         workflow_run_id: str = "manual",
         tenant_id: str = "default",
         data_policy_tier: str = "controlled",
@@ -150,6 +151,15 @@ class ReviewService:
             if not policy_decision.allowed:
                 raise PolicyCheckFailedError(policy_decision.reason_code.value)
 
+            requires_review_record = decision == "approved" and self._requires_canonical_promotion_review_record(task)
+            review_record_completed = self._has_review_resolution_artifacts(
+                resolution_code=resolution_code,
+                resolution_evidence_refs=resolution_evidence_refs,
+                affects_canonical_version_refs=affects_canonical_version_refs,
+                affects_semantic_version_refs=affects_semantic_version_refs,
+                affects_lineage_event_refs=affects_lineage_event_refs,
+            )
+
             if decision == "approved" and task.review_type == ReviewType.INFERRED_PROMOTION:
                 needs_governed_path = bool(
                     set(task.reason_codes).intersection(
@@ -161,6 +171,31 @@ class ReviewService:
                     confidence=1.0,
                     requires_governed_review=needs_governed_path,
                     governed_review_completed=decision == "approved",
+                    requires_review_record=requires_review_record,
+                    review_record_completed=review_record_completed,
+                    context=PolicyContext(
+                        tenant_id=tenant_id,
+                        data_policy_tier=data_policy_tier,
+                        context_of_use="review_resolution",
+                        actor_id=actor,
+                    ),
+                )
+                self.trust_plane.append_event(
+                    "policy.canonical_promotion.evaluated",
+                    operation_name="policy_evaluator",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={"task_id": str(task_id), "decision": promotion_policy.to_dict()},
+                )
+                if not promotion_policy.allowed:
+                    raise PolicyCheckFailedError(promotion_policy.reason_code.value)
+
+            if requires_review_record and task.review_type != ReviewType.INFERRED_PROMOTION and not review_record_completed:
+                promotion_policy = self.trust_plane.evaluate_canonical_promotion(
+                    canonical_payload={"subject_ref": task.subject_ref, "review_type": task.review_type.value},
+                    confidence=1.0,
+                    requires_review_record=True,
+                    review_record_completed=False,
                     context=PolicyContext(
                         tenant_id=tenant_id,
                         data_policy_tier=data_policy_tier,
@@ -187,6 +222,7 @@ class ReviewService:
                     "resolution_evidence_refs": resolution_evidence_refs or [],
                     "affects_canonical_version_refs": affects_canonical_version_refs or [],
                     "affects_semantic_version_refs": affects_semantic_version_refs or [],
+                    "affects_lineage_event_refs": affects_lineage_event_refs or [],
                 }
             )
             self.runtime_repository.save_task(resolved)
@@ -200,6 +236,7 @@ class ReviewService:
                     resolution_evidence_refs=resolution_evidence_refs or [],
                     affects_canonical_version_refs=affects_canonical_version_refs or [],
                     affects_semantic_version_refs=affects_semantic_version_refs or [],
+                    affects_lineage_event_refs=affects_lineage_event_refs or [],
                 )
             )
             self.runtime_repository.increment_decision_outcome(decision)
@@ -216,6 +253,7 @@ class ReviewService:
                     "resolution_evidence_refs": resolution_evidence_refs or [],
                     "affects_canonical_version_refs": affects_canonical_version_refs or [],
                     "affects_semantic_version_refs": affects_semantic_version_refs or [],
+                    "affects_lineage_event_refs": affects_lineage_event_refs or [],
                     "validation": workflow_validation.as_dict(),
                 },
             )
@@ -230,6 +268,7 @@ class ReviewService:
                     "decision": decision,
                     "affects_canonical_version_refs": affects_canonical_version_refs or [],
                     "affects_semantic_version_refs": affects_semantic_version_refs or [],
+                    "affects_lineage_event_refs": affects_lineage_event_refs or [],
                 },
             )
             return resolved
@@ -259,3 +298,33 @@ class ReviewService:
             "approved_outcomes": state.approved_outcomes,
             "rejected_outcomes": state.rejected_outcomes,
         }
+
+
+    @staticmethod
+    def _requires_canonical_promotion_review_record(task: ReviewTask) -> bool:
+        if task.review_type == ReviewType.INFERRED_PROMOTION:
+            return True
+        if task.review_type == ReviewType.SEMANTIC_MAPPING:
+            if task.reason.startswith("ambiguous_mapping:"):
+                return True
+            return "ambiguous_mapping" in set(task.reason_codes)
+        return False
+
+    @staticmethod
+    def _has_review_resolution_artifacts(
+        *,
+        resolution_code: str | None,
+        resolution_evidence_refs: list[str] | None,
+        affects_canonical_version_refs: list[str] | None,
+        affects_semantic_version_refs: list[str] | None,
+        affects_lineage_event_refs: list[str] | None,
+    ) -> bool:
+        return all(
+            [
+                bool(resolution_code),
+                bool(resolution_evidence_refs),
+                bool(affects_canonical_version_refs),
+                bool(affects_semantic_version_refs),
+                bool(affects_lineage_event_refs),
+            ]
+        )
