@@ -7,7 +7,7 @@ from dataclasses import dataclass
 class EventTypeEntry:
     canonical: str
     aliases: tuple[str, ...] = ()
-    deprecated: bool = False
+    deprecated_aliases: tuple[str, ...] = ()
 
 
 EVENT_TYPE_CATALOG: tuple[EventTypeEntry, ...] = (
@@ -47,7 +47,11 @@ EVENT_TYPE_CATALOG: tuple[EventTypeEntry, ...] = (
     EventTypeEntry("workflow_run.failed"),
     EventTypeEntry("workflow_run.retry_scheduled"),
     EventTypeEntry("workflow_run.started"),
-    EventTypeEntry("workflow_run.timeout", aliases=("workflow_run.timed_out",), deprecated=False),
+    EventTypeEntry(
+        "workflow_run.timeout",
+        aliases=("workflow_run.timed_out",),
+        deprecated_aliases=("workflow_run.timed_out",),
+    ),
 )
 
 CANONICAL_EVENT_TYPES: frozenset[str] = frozenset(entry.canonical for entry in EVENT_TYPE_CATALOG)
@@ -57,7 +61,16 @@ EVENT_ALIASES_TO_CANONICAL: dict[str, str] = {
     for alias in entry.aliases
 }
 ALL_SUPPORTED_EVENT_TYPES: frozenset[str] = frozenset(CANONICAL_EVENT_TYPES | frozenset(EVENT_ALIASES_TO_CANONICAL))
+DEPRECATED_EVENT_TYPE_ALIASES: frozenset[str] = frozenset(
+    alias
+    for entry in EVENT_TYPE_CATALOG
+    for alias in entry.deprecated_aliases
+)
 
 
 def canonicalize_event_type(event_type: str) -> str:
     return EVENT_ALIASES_TO_CANONICAL.get(event_type, event_type)
+
+
+def is_deprecated_event_type(event_type: str) -> bool:
+    return event_type in DEPRECATED_EVENT_TYPE_ALIASES

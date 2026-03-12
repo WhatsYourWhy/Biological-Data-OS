@@ -18,7 +18,7 @@ from app.persistence.models import LineageRecordModel
 from app.persistence.repositories.lineage_repository import LineageRepository
 from app.persistence.repositories.workflow_repository import WorkflowRepository
 from app.services.errors import LineageCompletenessError, LineageEventTypeError
-from app.services.event_catalog import ALL_SUPPORTED_EVENT_TYPES, canonicalize_event_type
+from app.services.event_catalog import ALL_SUPPORTED_EVENT_TYPES, canonicalize_event_type, is_deprecated_event_type
 from app.services.lineage_policy import CRITICAL_LINEAGE_EVENT_TYPES, validate_required_events
 from app.services.schema_registry import validate_runtime_contract
 
@@ -46,7 +46,8 @@ class LineageService:
         correlation_id: str | None = None,
         causation_id: str | None = None,
     ) -> LineageEvent:
-        canonical_event_type = canonicalize_event_type(event_name)
+        raw_event_type = event_name.strip()
+        canonical_event_type = canonicalize_event_type(raw_event_type)
         if (
             canonical_event_type not in CRITICAL_LINEAGE_EVENT_TYPES
             and canonical_event_type.startswith(("workflow_run.", "review_task.", "semantic_assertion."))
@@ -56,12 +57,18 @@ class LineageService:
             raise LineageEventTypeError(f"unregistered_lineage_event:{canonical_event_type}")
 
         event_metadata = dict(metadata or {})
+        if raw_event_type != canonical_event_type:
+            event_metadata.setdefault("event_type_alias", raw_event_type)
+        if is_deprecated_event_type(raw_event_type):
+            event_metadata.setdefault("event_type_deprecated", True)
         normalized_input_refs = list(input_refs or [])
         normalized_output_refs = list(output_refs or [])
         occurred_at = datetime.now(UTC)
+        event_id = str(uuid4())
         event_actor = EventActor(**(actor or {"actor_id": event_metadata.get("actor", operation_name), "actor_type": "service"}))
-        resolved_correlation = correlation_id or workflow_run_id
-        resolved_causation = causation_id or str(event_metadata.get("causation_id") or f"wf:{workflow_run_id}:{canonical_event_type}")
+        resolved_tenant = tenant_id.strip() or "default"
+        resolved_correlation = (correlation_id or workflow_run_id).strip()
+        resolved_causation = str(causation_id or event_metadata.get("causation_id") or f"wf:{workflow_run_id}:{canonical_event_type}").strip()
         envelope_payload = {
             "operation_name": operation_name,
             "operation_version": operation_version,
@@ -73,10 +80,10 @@ class LineageService:
         validate_runtime_contract(
             "base-event-envelope",
             {
-                "event_id": str(uuid4()),
+                "event_id": event_id,
                 "event_type": canonical_event_type,
                 "schema_version": "v1",
-                "tenant_id": tenant_id,
+                "tenant_id": resolved_tenant,
                 "correlation_id": resolved_correlation,
                 "causation_id": resolved_causation,
                 "actor": event_actor.model_dump(mode="json"),
@@ -86,10 +93,10 @@ class LineageService:
             },
         )
         event = LineageEvent(
-            event_id=str(uuid4()),
+            event_id=event_id,
             event_type=canonical_event_type,
             schema_version="v1",
-            tenant_id=tenant_id,
+            tenant_id=resolved_tenant,
             correlation_id=resolved_correlation,
             causation_id=resolved_causation,
             actor=event_actor,

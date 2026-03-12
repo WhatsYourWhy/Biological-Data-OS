@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.event_catalog import canonicalize_event_type
+from app.services.event_catalog import canonicalize_event_type, is_deprecated_event_type
 from app.services.lineage_service import LineageService
 from app.services.schema_registry import validate_runtime_contract
 
@@ -32,3 +32,8 @@ def test_lineage_service_emits_new_envelope() -> None:
 
 def test_event_alias_is_canonicalized() -> None:
     assert canonicalize_event_type("workflow_run.timed_out") == "workflow_run.timeout"
+
+
+def test_event_alias_deprecation_is_exposed() -> None:
+    assert is_deprecated_event_type("workflow_run.timed_out") is True
+    assert is_deprecated_event_type("workflow_run.timeout") is False
