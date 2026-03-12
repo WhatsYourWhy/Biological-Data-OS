@@ -1,0 +1,53 @@
+{
+  "canonical_record": {
+    "analyte": "tnf",
+    "assay": "pbmc_flow_panel",
+    "canonical_code": "lab.tnf.pg/ml",
+    "is_valid": true,
+    "sample_id": "PBMC-0001",
+    "subject_id": "SUBJ-7788",
+    "unit": "pg/ml",
+    "validation_issues": [],
+    "value": 24.7
+  },
+  "pinned_versions": {
+    "canonical_rules": [
+      {
+        "name": "normalize_aliases",
+        "version": "1.0.0"
+      },
+      {
+        "name": "normalize_units",
+        "version": "1.0.0"
+      },
+      {
+        "name": "apply_canonical_forms",
+        "version": "1.0.0"
+      },
+      {
+        "name": "apply_validations",
+        "version": "1.0.0"
+      }
+    ],
+    "ontology_snapshot": {
+      "id": "ontology.pbmc_cytokine.v2026-02-01",
+      "term_index": {
+        "tnf": [
+          "LOINC:89365-1",
+          "SNOMEDCT:415103009"
+        ]
+      },
+      "version": "2026-02-01"
+    },
+    "parser": {
+      "name": "json-default-parser",
+      "version": "1.0.0"
+    },
+    "semantic_rules": [
+      {
+        "name": "normalize_aliases",
+        "version": "1.0.0"
+      }
+    ]
+  }
+}
