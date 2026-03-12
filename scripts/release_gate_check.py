@@ -12,8 +12,10 @@ Enforces mandatory release gates:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,8 +32,17 @@ VALIDATION_COMMAND_GROUPS = {
             "pytest",
             "-q",
             "tests/unit/test_contract_schemas.py",
+            "tests/integration/test_api_endpoint_contracts.py",
             "tests/unit/test_api_route_coverage.py",
             "tests/unit/test_readiness_route.py",
+        ],
+    ],
+    "replay_tests": [
+        [
+            "pytest",
+            "-q",
+            "tests/integration/test_replay_chain.py",
+            "tests/unit/test_lineage_replay.py",
         ],
     ],
     "policy_lineage": [
@@ -54,6 +65,15 @@ VALIDATION_COMMAND_GROUPS = {
     ],
 }
 
+MANDATORY_GATES = (
+    "conformance_matrix",
+    "contract_tests",
+    "replay_tests",
+    "migration_verification",
+    "policy_lineage",
+    "bug_threshold",
+)
+
 REQUIRED_DOCS = [
     "docs/release_checklist.md",
     "docs/validation_matrix.md",
@@ -62,6 +82,7 @@ REQUIRED_DOCS = [
 ]
 
 REQUIRED_EVIDENCE_FILES = [
+    "final-go-no-go.md",
     "validation-summary.md",
     "migration-verification.md",
     "trust-plane-validation.md",
@@ -70,10 +91,12 @@ REQUIRED_EVIDENCE_FILES = [
     "execution-confirmation.md",
     "release-evidence-checklist.md",
     "sign-off.md",
+    "waivers.json",
 ]
 
 OPEN_STATUS_MARKERS = {"open", "in progress", "todo", "blocked", "reopened"}
 PLACEHOLDER_MARKERS = {"tbd", "pending"}
+WAIVER_REQUIRED_FIELDS = ("id", "gate", "approver", "scope", "expires_on", "reason")
 
 
 def run_command(cmd: list[str]) -> tuple[int, str]:
@@ -122,6 +145,52 @@ def check_bug_gate(backlog: Path) -> list[str]:
             f"{bug_id} is {row.get('Status', 'Open')} with severity {row.get('Severity', 'P1')}; release promotion is blocked until all P0/P1 issues are closed."
         )
     return failures
+
+
+def load_waivers(version: str) -> tuple[dict[str, list[dict[str, str]]], list[str]]:
+    waivers_path = ROOT / "docs" / "releases" / version / "waivers.json"
+    if not waivers_path.exists():
+        return {}, [f"Missing waiver registry: {waivers_path.relative_to(ROOT)}"]
+
+    raw = json.loads(waivers_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, list):
+        return {}, ["Waiver registry must be a JSON array."]
+
+    today = date.today()
+    waivers_by_gate: dict[str, list[dict[str, str]]] = {}
+    failures: list[str] = []
+
+    for idx, waiver in enumerate(raw, start=1):
+        if not isinstance(waiver, dict):
+            failures.append(f"Waiver entry #{idx} is not an object.")
+            continue
+
+        missing = [field for field in WAIVER_REQUIRED_FIELDS if not str(waiver.get(field, "")).strip()]
+        if missing:
+            failures.append(f"Waiver entry #{idx} is missing required field(s): {', '.join(missing)}.")
+            continue
+
+        gate = str(waiver["gate"]).strip()
+        expiry_raw = str(waiver["expires_on"]).strip()
+        try:
+            expiry = date.fromisoformat(expiry_raw)
+        except ValueError:
+            failures.append(
+                f"Waiver {waiver.get('id', f'#{idx}')} has invalid expires_on date '{expiry_raw}' (expected YYYY-MM-DD)."
+            )
+            continue
+
+        if expiry < today:
+            failures.append(f"Waiver {waiver['id']} for gate '{gate}' expired on {expiry.isoformat()}.")
+            continue
+
+        if gate not in MANDATORY_GATES:
+            failures.append(f"Waiver {waiver['id']} references unknown gate '{gate}'.")
+            continue
+
+        waivers_by_gate.setdefault(gate, []).append(waiver)
+
+    return waivers_by_gate, failures
 
 
 def check_doc_completeness(version: str) -> list[str]:
@@ -216,14 +285,30 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    failures: list[str] = []
+    waivers_by_gate, waiver_errors = load_waivers(args.version)
+    failures: list[str] = waiver_errors
+    gate_failures: dict[str, list[str]] = {}
+
     if not args.skip_tests:
-        for group_name, cmds in VALIDATION_COMMAND_GROUPS.items():
-            failures.extend(check_command_group(group_name, cmds))
+        for gate in MANDATORY_GATES:
+            if gate == "bug_threshold":
+                continue
+            group = VALIDATION_COMMAND_GROUPS.get(gate)
+            if not group:
+                gate_failures.setdefault(gate, []).append(f"Missing command definition for mandatory gate '{gate}'.")
+                continue
+            gate_failures.setdefault(gate, []).extend(check_command_group(gate, group))
 
     failures.extend(check_doc_completeness(args.version))
     failures.extend(check_signoff_completeness(args.version))
-    failures.extend(check_bug_gate(ROOT / "docs" / "bug_backlog.md"))
+    gate_failures.setdefault("bug_threshold", []).extend(check_bug_gate(ROOT / "docs" / "bug_backlog.md"))
+
+    for gate, gate_specific_failures in gate_failures.items():
+        if not gate_specific_failures:
+            continue
+        if waivers_by_gate.get(gate):
+            continue
+        failures.extend(gate_specific_failures)
 
     if failures:
         print("Release gates FAILED:")

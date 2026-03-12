@@ -15,32 +15,36 @@ Use this mandatory template before tagging, promoting, or announcing a release.
 - Gate condition: **all tests pass (100%), no failures, no xfail/xpass regressions**.
 
 ### 1.2 Contract/API compatibility gate (must pass 100%)
-- [ ] `pytest -q tests/unit/test_contract_schemas.py tests/unit/test_api_route_coverage.py`
+- [ ] `pytest -q tests/unit/test_contract_schemas.py tests/integration/test_api_endpoint_contracts.py tests/unit/test_api_route_coverage.py tests/unit/test_readiness_route.py`
 - Gate condition: **all contract + route coverage checks pass**.
 
-### 1.3 Migration verification gate (must pass 100%)
+### 1.3 Replay determinism gate (must pass 100%)
+- [ ] `pytest -q tests/integration/test_replay_chain.py tests/unit/test_lineage_replay.py`
+- Gate condition: **replay chain behavior is deterministic and lineage replay invariants pass**.
+
+### 1.4 Migration verification gate (must pass 100%)
 - [ ] `pytest -q tests/persistence/test_migrations.py tests/persistence/test_persistence_versioning.py`
 - [ ] Verify Alembic upgrade/downgrade drill in non-prod environment.
 - Gate condition: **no migration failures, no versioning regressions**.
 
-### 1.4 Trust-plane validation gate (must pass 100%)
+### 1.5 Trust-plane validation gate (must pass 100%)
 - [ ] `pytest -q tests/unit/test_trust_policy_and_lineage_guards.py tests/unit/test_policy_enforcement.py tests/unit/test_lineage_controls.py tests/integration/test_trust_audit_history.py`
 - [ ] Confirm lineage/policy completeness policy is active.
 - Gate condition: **policy checks precede transitions and required lineage artifacts are present**.
 
-### 1.5 Stability scorecard review gate (required before release cut)
+### 1.6 Stability scorecard review gate (required before release cut)
 - [ ] Generate and review latest stability scorecard (`python scripts/stability_scorecard.py`).
 - [ ] Confirm all scorecard indicators are green OR add approved mitigation notes in `docs/releases/vX.Y.Z/stability-scorecard-review.md`.
 - Gate condition: **defect reopen rate, ingestion reliability, ambiguity rate, and policy-denial correctness reviewed before cutting release**.
 
-### 1.6 Critical bug gate (zero unresolved P0/P1 unless explicitly waived)
+### 1.7 Critical bug threshold gate (zero unresolved P0/P1 unless explicitly waived)
 - [ ] Review `docs/bug_backlog.md`.
 - [ ] Confirm no open P0/P1 bugs OR document explicit approved waiver in:
   - `docs/bug_backlog.md` (`Waiver` column), and
   - `docs/releases/vX.Y.Z/bug-waivers.md`.
 - Gate condition: **release is blocked when any P0/P1 is open without explicit waiver**.
 
-### 1.7 Documentation freshness gate (required)
+### 1.8 Documentation freshness gate (required)
 - [ ] Complete `docs/doc_freshness_checklist.md` for this release.
 - [ ] `README.md`, `docs/architecture.md`, and `docs/current_release_scope.md` reflect current routes/runtime limitations.
 - [ ] API docs (`docs/api/routes_contracts.md`, `docs/api/retrieval.md`) reflect current HTTP/service behavior.
@@ -54,6 +58,7 @@ Create and store all evidence in a versioned folder:
 
 ```text
 docs/releases/vX.Y.Z/
+  final-go-no-go.md
   validation-summary.md
   migration-verification.md
   trust-plane-validation.md
@@ -62,6 +67,7 @@ docs/releases/vX.Y.Z/
   execution-confirmation.md
   release-evidence-checklist.md
   sign-off.md
+  waivers.json
 ```
 
 `release-evidence-checklist.md` must link the completed `docs/doc_freshness_checklist.md` and note the signer/date.
@@ -78,3 +84,21 @@ Release cannot proceed without both approvals.
 - [ ] Final decision logged in `docs/releases/vX.Y.Z/sign-off.md`.
 - [ ] If blocked, remediation ticket(s) linked.
 - [ ] If approved, release tag + deployment record linked.
+
+
+## 5) Exception waivers (strictly controlled)
+Any mandatory gate exception must be explicitly approved and time-bound in `docs/releases/vX.Y.Z/waivers.json`.
+
+Required waiver fields:
+- `id`: waiver identifier
+- `gate`: one of `conformance_matrix`, `contract_tests`, `replay_tests`, `migration_verification`, `policy_lineage`, `bug_threshold`
+- `approver`: named approver
+- `scope`: exact impacted scope (tests/services/release target)
+- `expires_on`: ISO date (`YYYY-MM-DD`)
+- `reason`: justification for exception
+
+Gate condition: **waivers without explicit approver, scope, or expiry are rejected and release promotion fails**.
+
+## 6) Post-release retrospective
+- [ ] Copy and complete `docs/releases/post-release-retro-template.md` for this release.
+- [ ] Link retrospective from `docs/releases/vX.Y.Z/final-go-no-go.md`.
