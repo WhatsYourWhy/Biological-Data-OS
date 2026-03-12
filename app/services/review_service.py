@@ -64,7 +64,28 @@ class ReviewService:
         data_policy_tier: str = "controlled",
     ) -> ReviewTask:
         ReviewTaskContract(semantic_assertion_ref=semantic_assertion_ref, reason=reason, priority=priority)
-        with self.trust_plane.enforce_completeness(action="review.open_task"):
+        existing_open = [
+            candidate
+            for candidate in self.runtime_repository.list_tasks()
+            if candidate.status == ReviewStatus.OPEN and candidate.semantic_assertion_ref == semantic_assertion_ref
+        ]
+        completeness_action = "review.open_task_duplicate" if existing_open else "review.open_task"
+        with self.trust_plane.enforce_completeness(action=completeness_action):
+            if existing_open:
+                existing = existing_open[0]
+                self.trust_plane.append_event(
+                    "review_task.duplicate_detected",
+                    operation_name="review_service",
+                    operation_version="1.0.0",
+                    workflow_run_id=workflow_run_id,
+                    metadata={
+                        "semantic_assertion_ref": str(semantic_assertion_ref),
+                        "existing_task_id": str(existing.id),
+                        "reason": reason,
+                    },
+                )
+                return existing
+
             task = ReviewTask(
                 semantic_assertion_ref=semantic_assertion_ref,
                 review_class=review_class,

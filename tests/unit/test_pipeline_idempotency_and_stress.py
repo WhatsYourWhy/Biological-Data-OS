@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import time
+
+import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 from app.services.ingest_service import IngestService
@@ -133,3 +135,71 @@ def test_escalation_surge_stress_opens_one_review_per_workflow() -> None:
     events = pipeline.lineage_service.list_events()
     assert sum(1 for event in events if event.event_name == "review_task.opened") == 25
     assert sum(1 for event in events if event.event_name == "semantic_assertion.created") == 25
+
+
+def test_workflow_timeout_retry_exhaustion_avoids_semantic_side_effects() -> None:
+    pipeline = PipelineService()
+
+    def always_slow_resolve(record, source_metadata=None):
+        time.sleep(0.05)
+        return original_resolve(record, source_metadata=source_metadata)
+
+    original_resolve = pipeline.semantic_service.resolve
+    pipeline.semantic_service.resolve = always_slow_resolve  # type: ignore[method-assign]
+
+    try:
+        with pytest.raises(TimeoutError, match="semantic_resolution_timeout"):
+            pipeline.run(
+                _payload("glucose"),
+                media_type="application/json",
+                source_metadata={"source": "lab-timeout", "workflow_idempotency_key": "wf-timeout-exhausted"},
+                canonical_id="can-timeout-exhausted",
+                workflow_run_id="wf-timeout-exhausted",
+                batch_id="batch-timeout",
+                max_retries=1,
+                semantic_timeout_seconds=0.001,
+            )
+    finally:
+        pipeline.semantic_service.resolve = original_resolve  # type: ignore[method-assign]
+
+    events = pipeline.lineage_service.list_events_for_workflow("wf-timeout-exhausted")
+    assert sum(1 for event in events if event.event_name == "workflow_run.timeout") == 2
+    assert sum(1 for event in events if event.event_name == "workflow_run.retry_scheduled") == 1
+    assert sum(1 for event in events if event.event_name == "semantic_assertion.created") == 0
+    assert sum(1 for event in events if event.event_name == "review_task.opened") == 0
+
+
+def test_retry_success_lineage_contains_single_ingest_and_terminal_state() -> None:
+    pipeline = PipelineService()
+    original_resolve = pipeline.semantic_service.resolve
+    attempts = {"count": 0}
+
+    def slow_then_fast(record, source_metadata=None):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            time.sleep(0.05)
+        return original_resolve(record, source_metadata=source_metadata)
+
+    pipeline.semantic_service.resolve = slow_then_fast  # type: ignore[method-assign]
+    try:
+        pipeline.run(
+            _payload("glucose"),
+            media_type="application/json",
+            source_metadata={"source": "lab-timeout", "workflow_idempotency_key": "wf-timeout-lineage"},
+            canonical_id="can-timeout-lineage",
+            workflow_run_id="wf-timeout-lineage",
+            batch_id="batch-timeout",
+            max_retries=1,
+            semantic_timeout_seconds=0.001,
+        )
+    finally:
+        pipeline.semantic_service.resolve = original_resolve  # type: ignore[method-assign]
+
+    events = pipeline.lineage_service.list_events_for_workflow("wf-timeout-lineage")
+    names = [event.event_name for event in events]
+    assert names.count("workflow_run.started") == 1
+    assert names.count("canonical_record.created") == 1
+    assert names.count("workflow_run.timeout") == 1
+    assert names.count("workflow_run.retry_scheduled") == 1
+    assert names.count("semantic_assertion.created") == 1
+    assert names.count("workflow_run.completed") == 1
