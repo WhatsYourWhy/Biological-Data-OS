@@ -1,0 +1,86 @@
+$ pytest -q tests/integration/test_replay_chain.py tests/unit/test_lineage_replay.py
+exit_code: 1
+
+F..                                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_replay_chain_links_canonical_to_raw_and_transform_metadata ________
+
+    def test_replay_chain_links_canonical_to_raw_and_transform_metadata() -> None:
+        lineage_service = LineageService()
+        ingest_service = IngestService(
+            raw_store=RawStoreService(),
+            lineage_service=lineage_service,
+        )
+    
+        envelope = ingest_service.ingest(
+            b'{"sample_id":"S-01","analyte":"Glu","value":100,"unit":"mg/dL"}',
+            media_type="application/json",
+            source_metadata={"source_system": "lims", "source_record_id": "S-01"},
+            canonical_id="can-replay-1",
+            workflow_run_id="wf-replay-1",
+            batch_id="batch-replay-1",
+        )
+    
+        events = lineage_service.list_events()
+        event_names = [event.event_name for event in events]
+    
+        assert "raw_artifact.stored" in event_names
+        assert "ingest.received" in event_names
+        assert "canonical_record.created" in event_names
+        assert "canonical_record.replay_verified" in event_names
+    
+        raw_event = next(event for event in events if event.event_name == "raw_artifact.stored")
+        canonical_event = next(event for event in events if event.event_name == "canonical_record.created")
+        replay_event = next(event for event in events if event.event_name == "canonical_record.replay_verified")
+    
+        assert raw_event.metadata["content_hash"] == envelope.raw_artifact.content_hash
+        assert envelope.canonical_record.metadata["rule_execution"]
+        assert envelope.canonical_record.metadata["input_artifact_hash"] == envelope.raw_artifact.content_hash
+        assert envelope.canonical_record.metadata["transform_function_id"] == "canonicalization.rule_engine.run"
+        assert envelope.canonical_record.metadata["transform_version"]
+        assert envelope.canonical_record.metadata["runtime_context"]
+        assert envelope.canonical_record.metadata["replay_verification"]["matched"] is True
+        assert canonical_event.metadata["transform_metadata"]["rule_execution"]
+>       assert canonical_event.operation_version == envelope.canonical_record.operation_version
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/integration/test_replay_chain.py:42: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = LineageEvent(id=UUID('6c180871-8384-422d-9547-ba9614bf664d'), created_at=datetime.datetime(2026, 3, 12, 8, 17, 42, 642...2979e690c97214fad83a', 'drift_reason': None}}, 'validation_outcome': 'pass', 'causation_id': 'wf:wf-replay-1:ingest'}))
+item = 'operation_version'
+
+    def __getattr__(self, item: str) -> Any:
+        private_attributes = object.__getattribute__(self, '__private_attributes__')
+        if item in private_attributes:
+            attribute = private_attributes[item]
+            if hasattr(attribute, '__get__'):
+                return attribute.__get__(self, type(self))  # type: ignore
+    
+            try:
+                # Note: self.__pydantic_private__ cannot be None if self.__private_attributes__ has items
+                return self.__pydantic_private__[item]  # type: ignore
+            except KeyError as exc:
+                raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}') from exc
+        else:
+            # `__pydantic_extra__` can fail to be set if the model is not yet fully initialized.
+            # See `BaseModel.__repr_args__` for more details
+            try:
+                pydantic_extra = object.__getattribute__(self, '__pydantic_extra__')
+            except AttributeError:
+                pydantic_extra = None
+    
+            if pydantic_extra and item in pydantic_extra:
+                return pydantic_extra[item]
+            else:
+                if hasattr(self.__class__, item):
+                    return super().__getattribute__(item)  # Raises AttributeError if appropriate
+                else:
+                    # this is the current error
+>                   raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}')
+E                   AttributeError: 'LineageEvent' object has no attribute 'operation_version'
+
+/root/.pyenv/versions/3.12.12/lib/python3.12/site-packages/pydantic/main.py:1026: AttributeError
+=========================== short test summary info ============================
+FAILED tests/integration/test_replay_chain.py::test_replay_chain_links_canonical_to_raw_and_transform_metadata
+1 failed, 2 passed in 0.66s

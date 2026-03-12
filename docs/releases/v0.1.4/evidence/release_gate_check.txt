@@ -1,0 +1,19 @@
+$ python scripts/release_gate_check.py --version v0.1.4
+exit_code: 1
+
+Release gates FAILED:
+ - Missing waiver registry: docs/releases/v0.1.4/waivers.json
+ - Missing release evidence file: docs/releases/v0.1.4/final-go-no-go.md
+ - Missing release evidence file: docs/releases/v0.1.4/validation-summary.md
+ - Missing release evidence file: docs/releases/v0.1.4/migration-verification.md
+ - Missing release evidence file: docs/releases/v0.1.4/trust-plane-validation.md
+ - Missing release evidence file: docs/releases/v0.1.4/bug-waivers.md
+ - Missing release evidence file: docs/releases/v0.1.4/stability-scorecard-review.md
+ - Missing release evidence file: docs/releases/v0.1.4/execution-confirmation.md
+ - Missing release evidence file: docs/releases/v0.1.4/release-evidence-checklist.md
+ - Missing release evidence file: docs/releases/v0.1.4/sign-off.md
+ - Missing release evidence file: docs/releases/v0.1.4/waivers.json
+ - Missing release evidence file: docs/releases/v0.1.4/sign-off.md
+ - contract_tests failed for command: pytest -q tests/unit/test_contract_schemas.py tests/integration/test_api_endpoint_contracts.py tests/unit/test_api_route_coverage.py tests/unit/test_readiness_route.py
+ - replay_tests failed for command: pytest -q tests/integration/test_replay_chain.py tests/unit/test_lineage_replay.py
+ - policy_lineage failed for command: pytest -q tests/unit/test_trust_policy_and_lineage_guards.py tests/unit/test_policy_enforcement.py tests/unit/test_lineage_controls.py tests/integration/test_trust_audit_history.py
