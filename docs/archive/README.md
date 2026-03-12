@@ -1,8 +1,15 @@
 # Documentation archive
 
-This folder stores docs that were retired from active use because they were snapshots, duplicated other canonical docs, or referenced superseded release process details.
+This folder stores docs retired from active use because they were snapshots, duplicated canonical docs, or referenced superseded process details.
 
-When archiving a document:
+## Archived active-doc replacements
+
+- `biological_data_os_openapi_draft.md` → replaced by `docs/api/routes_contracts.md` and `docs/api/retrieval.md`.
+- `biological_data_os_reference_repo_plan.md` → replaced by `docs/biological_data_os_docs_index.md`, `docs/release_checklist.md`, and `docs/doc_freshness_checklist.md`.
+- `trust_plane_validation.md` (point-in-time snapshot) → replaced by `docs/trust_plane_validation.md`.
+
+## Archiving rules
+
 1. Keep a short deprecation note at the top of the archived file.
-2. Link to its current replacement in `README.md`, `docs/architecture.md`, or release-scoped docs.
-3. Do not reference archived files from runbooks/release gates unless they are historical evidence.
+2. Include direct replacement links in the archived file and in this index.
+3. Do not reference archived files from runbooks or release gates unless they are explicit historical evidence.

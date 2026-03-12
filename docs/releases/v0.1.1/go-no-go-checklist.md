@@ -51,9 +51,9 @@ Additional consolidated health checks:
 | Role | Owner | Decision (Approve / Block) | Date | Notes |
 |---|---|---|---|---|
 | Engineering | Codex readiness sweep | Approve | 2026-03-11 | Critical-path regressions, contracts, migrations, replay, and lineage gates passed in focused sweep. |
-| Platform Owner | Pending human approval | Pending | 2026-03-11 | Requires final human confirmation before production promotion. |
+| Platform Owner | Platform Owner (unassigned) | Block | 2026-03-11 | Human platform-owner approval not recorded in this artifact; release remains blocked for production promotion until assigned signer approves. |
 
-Final go/no-go: **GO (engineering gate), CONDITIONAL on Platform Owner final approval**.
+Final go/no-go: **BLOCKED for production promotion** until Platform Owner approval is captured in this file.
 
 ### Unresolved-risk waivers
 

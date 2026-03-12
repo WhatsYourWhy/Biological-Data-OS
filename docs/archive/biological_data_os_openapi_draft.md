@@ -1,4 +1,12 @@
-# Biological Data OS — OpenAPI Draft (Implementation-Facing)
+# [Archived] Biological Data OS — OpenAPI Draft (Implementation-Facing)
+
+> **Status:** Archived as obsolete planning documentation.
+> **Replaced by:** `docs/api/routes_contracts.md` (HTTP routes) and `docs/api/retrieval.md` (service-level retrieval).
+> **Archived on:** 2026-03-12.
+
+---
+
+# Original content
 
 ## Scope
 This draft defines API contracts for ingest, canonical records, lineage, review, and semantic artifacts exposed via FastAPI routes in `app/api/routes/*` and registered by `app/api/router.py`.

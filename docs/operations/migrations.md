@@ -63,7 +63,6 @@ These checks validate:
 - Stepwise rollback (`head -> 0001 -> base`).
 - Historical records remain readable across schema/resolver/rule/ontology version boundaries.
 
-
 ## Event catalog migration notes
 
 The event naming catalog is centralized in `app/services/event_catalog.py`.
@@ -80,3 +79,13 @@ pytest tests/unit/test_event_contracts.py tests/unit/test_critical_event_contrac
 ```
 
 If you find deprecated aliases in producers, migrate those emitters to canonical names and remove alias usage from upstream callers.
+
+## Release-process integration
+
+Before final release sign-off, pair migration verification with doc freshness checks:
+
+```bash
+python scripts/release_gate_check.py --version <release>
+```
+
+Then confirm `docs/doc_freshness_checklist.md` is completed and linked from the release evidence folder.

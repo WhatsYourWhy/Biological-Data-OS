@@ -1,6 +1,6 @@
-# v2/v3 Architecture Conformance Matrix
+# Validation and Architecture Conformance Matrix
 
-This matrix maps critical v2 and v3 architecture requirements to concrete implementation modules and executable verification evidence.
+This is the authoritative validation/conformance page for release gates. It maps critical v2/v3 requirements to implementation owners and executable verification evidence.
 
 ## Status legend
 - `VERIFIED` — requirement is owned by concrete modules and covered by executable tests/checks.

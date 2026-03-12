@@ -1,4 +1,4 @@
-# Doc freshness checklist (lightweight)
+# Doc freshness checklist (release gate)
 
 Use this checklist once per release before sign-off.
 
@@ -6,6 +6,7 @@ Use this checklist once per release before sign-off.
 - [ ] `README.md` route list and runtime limitations match `app/api/router.py` and `app/services/runtime.py`.
 - [ ] `docs/architecture.md` reflects actual topology (no planned/future-state language presented as implemented).
 - [ ] `docs/current_release_scope.md` lists only active limitations.
+- [ ] `docs/biological_data_os_docs_index.md` points to current authorities and not archived docs.
 
 ## API + workflow docs
 - [ ] `docs/api/routes_contracts.md` includes all mounted HTTP route groups and marks partial endpoints explicitly.
@@ -14,8 +15,10 @@ Use this checklist once per release before sign-off.
 
 ## Runbooks and operations
 - [ ] Runbook commands use active endpoints and script names.
+- [ ] `docs/operations/migrations.md` matches current Alembic revision chain and migration validation commands.
 - [ ] Release checklist command references match current test/script paths.
 - [ ] Deprecated docs are moved under `docs/archive/` with replacement links.
 
-## Evidence link-out
-- [ ] Add the completed checklist link in `docs/releases/vX.Y.Z/release-evidence-checklist.md`.
+## Release evidence completeness
+- [ ] Release artifact sign-off metadata is complete (no `TBD`/`Pending` placeholders in `docs/releases/<version>/*`).
+- [ ] Completed checklist is linked from release evidence (for example `docs/releases/<version>/release-evidence-checklist.md` or equivalent go/no-go file).
