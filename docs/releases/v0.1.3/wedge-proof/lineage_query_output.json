@@ -1,0 +1,390 @@
+{
+  "records": [
+    {
+      "event_name": "policy.workflow_mount.evaluated",
+      "metadata": {
+        "decision": {
+          "allowed": true,
+          "check_point": "workflow.mount",
+          "details": {
+            "context_of_use": "workflow_mount",
+            "tenant_id": "tenant-pbmc"
+          },
+          "provenance": {
+            "decision_id": "52ea381c-d02c-4d24-85f0-e0a222cd743b",
+            "evaluated_at": "2026-03-12T00:45:18.999146+00:00",
+            "inputs": {
+              "check_point": "workflow.mount",
+              "context": {
+                "actor_id": "workflow:pbmc-import",
+                "context_of_use": "workflow_mount",
+                "data_policy_tier": "controlled",
+                "tenant_id": "tenant-pbmc"
+              }
+            },
+            "policy_version": "trust-policy.v2"
+          },
+          "reason_code": "allowed"
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 1
+    },
+    {
+      "event_name": "workflow_run.started",
+      "metadata": {
+        "canonical_id": "can-pbmc-tnf-proof-1",
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest"
+      },
+      "operation_name": null,
+      "sequence_number": 2
+    },
+    {
+      "event_name": "policy.ingest_access.evaluated",
+      "metadata": {
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "decision": {
+          "allowed": true,
+          "check_point": "ingest.access",
+          "details": {
+            "source": "site-17-lims"
+          },
+          "provenance": {
+            "decision_id": "62aa9eee-ca91-4f2d-836e-cd4d6691f6e3",
+            "evaluated_at": "2026-03-12T00:45:18.999874+00:00",
+            "inputs": {
+              "check_point": "ingest.access",
+              "context": {
+                "actor_id": "workflow:pbmc-import",
+                "context_of_use": "ingest",
+                "data_policy_tier": "controlled",
+                "tenant_id": "tenant-pbmc"
+              },
+              "source_metadata": {
+                "actor": "workflow:pbmc-import",
+                "data_policy_tier": "controlled",
+                "ontology_snapshot_id": "ontology.pbmc_cytokine.v2026-02-01",
+                "parser_name": "json-default-parser",
+                "parser_version": "1.0.0",
+                "source": "site-17-lims",
+                "submission_impacting": true,
+                "tenant_id": "tenant-pbmc"
+              }
+            },
+            "policy_version": "trust-policy.v2"
+          },
+          "reason_code": "allowed"
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 3
+    },
+    {
+      "event_name": "ingest.transport_validated",
+      "metadata": {
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "validation": {
+          "outcome": "pass",
+          "reasons": [],
+          "stage": "transport",
+          "warnings": []
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 4
+    },
+    {
+      "event_name": "raw_artifact.stored",
+      "metadata": {
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "content_hash": "c879479b0cc5c4d0c925884c8571efe2cd726aae6feacecacfcfdefcaa347b83",
+        "media_type": "application/json",
+        "source_metadata": {
+          "actor": "workflow:pbmc-import",
+          "data_policy_tier": "controlled",
+          "ontology_snapshot_id": "ontology.pbmc_cytokine.v2026-02-01",
+          "parser_name": "json-default-parser",
+          "parser_version": "1.0.0",
+          "source": "site-17-lims",
+          "submission_impacting": true,
+          "tenant_id": "tenant-pbmc"
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 5
+    },
+    {
+      "event_name": "ingest.structural_schema_validated",
+      "metadata": {
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "validation": {
+          "outcome": "pass",
+          "reasons": [],
+          "stage": "structural_schema",
+          "warnings": []
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 6
+    },
+    {
+      "event_name": "ingest.received",
+      "metadata": {
+        "batch_id": "batch-pbmc-tnf-001",
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "schema_version": "v1",
+        "validation": {
+          "outcome": "pass",
+          "reasons": [],
+          "stage": "structural_schema",
+          "warnings": []
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 7
+    },
+    {
+      "event_name": "canonical_record.created",
+      "metadata": {
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "transform_metadata": {
+          "input_artifact_hash": "c879479b0cc5c4d0c925884c8571efe2cd726aae6feacecacfcfdefcaa347b83",
+          "policy_decisions": [
+            {
+              "allowed": true,
+              "check_point": "canonicalization.promotion",
+              "details": {
+                "confidence": 1.0,
+                "minimum_confidence": 0.8
+              },
+              "provenance": {
+                "decision_id": "0ec07cc5-df43-498c-9206-4834bd2ee819",
+                "evaluated_at": "2026-03-12T00:45:19.000617+00:00",
+                "inputs": {
+                  "check_point": "canonicalization.promotion",
+                  "confidence": 1.0,
+                  "context": {
+                    "actor_id": null,
+                    "context_of_use": "ingest",
+                    "data_policy_tier": "controlled",
+                    "tenant_id": "default"
+                  }
+                },
+                "policy_version": "trust-policy.v2"
+              },
+              "reason_code": "allowed"
+            }
+          ],
+          "replay_verification": {
+            "drift_reason": null,
+            "expected_hash": "fedc6306e13789156659478ff49a2e929c3e04991cf533f58b546a4ddb95bbb8",
+            "matched": true,
+            "replay_hash": "fedc6306e13789156659478ff49a2e929c3e04991cf533f58b546a4ddb95bbb8"
+          },
+          "rule_execution": [
+            {
+              "name": "normalize_aliases",
+              "version": "1.0.0"
+            },
+            {
+              "name": "normalize_units",
+              "version": "1.0.0"
+            },
+            {
+              "name": "apply_canonical_forms",
+              "version": "1.0.0"
+            },
+            {
+              "name": "apply_validations",
+              "version": "1.0.0"
+            }
+          ],
+          "runtime_context": {
+            "platform": "Linux-6.12.47-x86_64-with-glibc2.39",
+            "python_version": "3.12.12"
+          },
+          "schema_version": "v1",
+          "transform_function_id": "canonicalization.rule_engine.run",
+          "transform_version": "a0cc041e720c92df0d314759038a53f41dc2277e37a4a0726d6ed775ee84f123",
+          "validation_outcome": "pass",
+          "validation_stages": [
+            {
+              "outcome": "pass",
+              "reasons": [],
+              "stage": "canonical_validity",
+              "warnings": []
+            },
+            {
+              "outcome": "pass",
+              "reasons": [],
+              "stage": "workflow_fitness",
+              "warnings": []
+            }
+          ]
+        },
+        "validation_outcome": "pass"
+      },
+      "operation_name": null,
+      "sequence_number": 8
+    },
+    {
+      "event_name": "ingest.durability_verified",
+      "metadata": {
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "verified": true
+      },
+      "operation_name": null,
+      "sequence_number": 9
+    },
+    {
+      "event_name": "canonical_record.replay_verified",
+      "metadata": {
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest",
+        "drift_reason": null,
+        "expected_hash": "fedc6306e13789156659478ff49a2e929c3e04991cf533f58b546a4ddb95bbb8",
+        "matched": true,
+        "replay_hash": "fedc6306e13789156659478ff49a2e929c3e04991cf533f58b546a4ddb95bbb8",
+        "validation": {
+          "outcome": "pass",
+          "reasons": [],
+          "stage": "workflow_fitness",
+          "warnings": []
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 10
+    },
+    {
+      "event_name": "workflow_run.completed",
+      "metadata": {
+        "canonical_record_id": "a56cd402-d167-43ca-870f-1dc6d21f6fc8",
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:ingest"
+      },
+      "operation_name": null,
+      "sequence_number": 11
+    },
+    {
+      "event_name": "policy.semantic_resolution.evaluated",
+      "metadata": {
+        "attempt": 1,
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:semantic:1",
+        "decision": {
+          "allowed": true,
+          "check_point": "semantic_resolution.confidence",
+          "details": {
+            "derived_from_state": "rejected"
+          },
+          "reason_code": "allowed"
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 12
+    },
+    {
+      "event_name": "semantic_assertion.created",
+      "metadata": {
+        "attempt": 1,
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:semantic:1",
+        "policy": {
+          "allowed": true,
+          "check_point": "semantic_resolution.confidence",
+          "details": {
+            "derived_from_state": "rejected"
+          },
+          "reason_code": "allowed"
+        },
+        "reason_codes": [
+          "ambiguous_mapping"
+        ],
+        "state": "rejected",
+        "validation_outcome": "review_required"
+      },
+      "operation_name": null,
+      "sequence_number": 13
+    },
+    {
+      "event_name": "semantic_assertion.observability_traced",
+      "metadata": {
+        "attempt": 1,
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:semantic:1",
+        "latency_ms": 0.34,
+        "state": "rejected"
+      },
+      "operation_name": null,
+      "sequence_number": 14
+    },
+    {
+      "event_name": "workflow_run.escalation_evaluated",
+      "metadata": {
+        "attempt": 1,
+        "candidate_evidence": [
+          {
+            "rejected_reason": "ambiguous_mapping:tnf"
+          },
+          {
+            "payload_submission_impacting": false,
+            "source_submission_impacting": true
+          }
+        ],
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:semantic:1",
+        "escalated": true,
+        "reason_codes": [
+          "ambiguous_mapping",
+          "submission_impacting_workflow"
+        ]
+      },
+      "operation_name": null,
+      "sequence_number": 15
+    },
+    {
+      "event_name": "workflow_run.agent_escalated",
+      "metadata": {
+        "attempt": 1,
+        "causation_id": "wf:wf-pbmc-tnf-proof-1:semantic:1",
+        "reason_codes": [
+          "ambiguous_mapping",
+          "submission_impacting_workflow"
+        ]
+      },
+      "operation_name": null,
+      "sequence_number": 16
+    },
+    {
+      "event_name": "review_task.opened",
+      "metadata": {
+        "assignee": "reviewer:queue",
+        "candidate_evidence": [
+          {
+            "rejected_reason": "ambiguous_mapping:tnf"
+          },
+          {
+            "payload_submission_impacting": false,
+            "source_submission_impacting": true
+          }
+        ],
+        "evidence_refs": [
+          "wf:wf-pbmc-tnf-proof-1:semantic:102b34e4-5df9-4f49-99f9-04d40a6f1226"
+        ],
+        "priority": "high",
+        "reason": "ambiguous_mapping:tnf",
+        "reason_codes": [
+          "ambiguous_mapping",
+          "submission_impacting_workflow"
+        ],
+        "review_class": "governance",
+        "review_type": "semantic_mapping",
+        "subject_ref": "can-pbmc-tnf-proof-1",
+        "validation": {
+          "outcome": "review_required",
+          "reasons": [
+            "ambiguous_mapping:review"
+          ],
+          "stage": "semantic_resolvability",
+          "warnings": []
+        }
+      },
+      "operation_name": null,
+      "sequence_number": 17
+    }
+  ]
+}

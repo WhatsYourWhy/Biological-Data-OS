@@ -41,8 +41,8 @@ def _build_session() -> Session:
     return Session(engine)
 
 
-def _run_wedge_flow(*, workflow_run_id: str, canonical_id: str) -> dict[str, Any]:
-    fixture = _load_fixture()
+def _run_wedge_flow(*, workflow_run_id: str, canonical_id: str, fixture: dict[str, Any] | None = None) -> dict[str, Any]:
+    fixture = fixture or _load_fixture()
     pipeline = _build_pipeline(fixture)
 
     payload_bytes = json.dumps(fixture["input"]["payload"]).encode("utf-8")
@@ -185,3 +185,35 @@ def test_pbmc_tnf_wedge_replay_is_deterministic_under_pinned_versions() -> None:
     second = _normalized_snapshot(_run_wedge_flow(workflow_run_id="wf-pbmc-tnf-replay-2", canonical_id="can-pbmc-tnf-replay-2"))
 
     assert first == second
+
+
+def test_pbmc_tnf_wedge_replay_allows_only_expected_versioned_diff() -> None:
+    fixture = _load_fixture()
+    bumped = json.loads(json.dumps(fixture))
+    bumped["pinned_versions"]["ontology_snapshot"]["id"] = "ontology.pbmc_cytokine.v2026-03-01"
+    bumped["pinned_versions"]["ontology_snapshot"]["version"] = "2026-03-01"
+
+    baseline = _normalized_snapshot(
+        _run_wedge_flow(
+            workflow_run_id="wf-pbmc-tnf-version-diff-1",
+            canonical_id="can-pbmc-tnf-version-diff-1",
+            fixture=fixture,
+        )
+    )
+    changed = _normalized_snapshot(
+        _run_wedge_flow(
+            workflow_run_id="wf-pbmc-tnf-version-diff-2",
+            canonical_id="can-pbmc-tnf-version-diff-2",
+            fixture=bumped,
+        )
+    )
+
+    assert baseline["canonical_output"] == changed["canonical_output"]
+    assert baseline["semantic_state"] == changed["semantic_state"]
+    assert baseline["semantic_rejected_reason"] == changed["semantic_rejected_reason"]
+    assert baseline["review"] == changed["review"]
+    assert baseline["workflow_event_names"] == changed["workflow_event_names"]
+    assert baseline["retrieval"]["payload"] == changed["retrieval"]["payload"]
+    assert baseline["retrieval"]["semantic_state"] == changed["retrieval"]["semantic_state"]
+    assert baseline["retrieval"]["ontology_version"] == fixture["pinned_versions"]["ontology_snapshot"]["version"]
+    assert changed["retrieval"]["ontology_version"] == bumped["pinned_versions"]["ontology_snapshot"]["version"]

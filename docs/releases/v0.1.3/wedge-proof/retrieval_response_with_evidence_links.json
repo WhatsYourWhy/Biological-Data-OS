@@ -1,0 +1,59 @@
+{
+  "records": [
+    {
+      "canonical_id": "can-pbmc-tnf-proof-1",
+      "lineage_node_refs": {
+        "ontology_version": "2026-02-01",
+        "source_artifact": {
+          "artifact_id": "548254f1-aa4d-4b55-a86a-e386e08bada7",
+          "content_hash": "c879479b0cc5c4d0c925884c8571efe2cd726aae6feacecacfcfdefcaa347b83",
+          "event_version": 1
+        },
+        "transform_run": {
+          "run_id": "canonicalization.rule_engine.run",
+          "run_version": 1
+        },
+        "workflow_run": {
+          "run_version": 1,
+          "workflow_run_id": "wf-pbmc-tnf-proof-1"
+        }
+      },
+      "payload": {
+        "analyte": "tnf",
+        "assay": "pbmc_flow_panel",
+        "canonical_code": "lab.tnf.pg/ml",
+        "is_valid": true,
+        "sample_id": "PBMC-0001",
+        "subject_id": "SUBJ-7788",
+        "unit": "pg/ml",
+        "validation_issues": [],
+        "value": 24.7
+      },
+      "policy_outcomes": [],
+      "provenance": {
+        "resolver_version": "canonicalization-1.0.0",
+        "rule_version": "a0cc041e720c92df0d314759038a53f41dc2277e37a4a0726d6ed775ee84f123"
+      },
+      "record_version": 1,
+      "semantic": {
+        "asserted_value": {
+          "analyte": "tnf",
+          "assay": "pbmc_flow_panel",
+          "canonical_code": "lab.tnf.pg/ml",
+          "is_valid": true,
+          "sample_id": "PBMC-0001",
+          "subject_id": "SUBJ-7788",
+          "unit": "pg/ml",
+          "validation_issues": [],
+          "value": 24.7
+        },
+        "assertion_id": "ff48b0c9-2dd5-46f6-a471-16318519255e",
+        "assertion_version": 1,
+        "canonicalized_value": null,
+        "inferred_value": null,
+        "policy_outcomes": [],
+        "state": "rejected"
+      }
+    }
+  ]
+}

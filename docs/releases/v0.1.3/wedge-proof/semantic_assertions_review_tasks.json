@@ -1,0 +1,27 @@
+{
+  "review_task": {
+    "reason": "ambiguous_mapping:tnf",
+    "reason_codes": [
+      "ambiguous_mapping",
+      "submission_impacting_workflow"
+    ],
+    "status": "open"
+  },
+  "semantic_assertion": {
+    "asserted_value": {
+      "analyte": "tnf",
+      "assay": "pbmc_flow_panel",
+      "canonical_code": "lab.tnf.pg/ml",
+      "is_valid": true,
+      "sample_id": "PBMC-0001",
+      "subject_id": "SUBJ-7788",
+      "unit": "pg/ml",
+      "validation_issues": [],
+      "value": 24.7
+    },
+    "canonicalized_value": null,
+    "inferred_value": null,
+    "rejected_reason": "ambiguous_mapping:tnf",
+    "state": "rejected"
+  }
+}
