@@ -62,3 +62,21 @@ These checks validate:
 - Repeatable `upgrade head` execution.
 - Stepwise rollback (`head -> 0001 -> base`).
 - Historical records remain readable across schema/resolver/rule/ontology version boundaries.
+
+
+## Event catalog migration notes
+
+The event naming catalog is centralized in `app/services/event_catalog.py`.
+
+- Canonical names are the single source of truth for all emitted lineage events.
+- Aliases are only for backward compatibility and are canonicalized at write-time.
+- Current deprecated alias: `workflow_run.timed_out` (canonicalized to `workflow_run.timeout`).
+
+Before release, run:
+
+```bash
+python scripts/lint_event_names.py
+pytest tests/unit/test_event_contracts.py tests/unit/test_critical_event_contracts.py
+```
+
+If you find deprecated aliases in producers, migrate those emitters to canonical names and remove alias usage from upstream callers.

@@ -4,24 +4,26 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domain.common import OperationProvenance, TimestampedModel
 from app.services.event_catalog import canonicalize_event_type
 
 
 class EventActor(BaseModel):
-    actor_id: str
-    actor_type: str = "service"
+    model_config = ConfigDict(extra="forbid")
+
+    actor_id: str = Field(min_length=1)
+    actor_type: str = Field(default="service", min_length=1)
 
 
 class LineageEvent(TimestampedModel):
-    event_id: str = Field(default_factory=lambda: str(uuid4()))
-    event_type: str
-    schema_version: str = "v1"
-    tenant_id: str = "default"
-    correlation_id: str = ""
-    causation_id: str = ""
+    event_id: str = Field(default_factory=lambda: str(uuid4()), min_length=1)
+    event_type: str = Field(min_length=1)
+    schema_version: str = Field(default="v1", min_length=1)
+    tenant_id: str = Field(default="default", min_length=1)
+    correlation_id: str = Field(min_length=1)
+    causation_id: str = Field(min_length=1)
     actor: EventActor = Field(default_factory=lambda: EventActor(actor_id="system", actor_type="service"))
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     recorded_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
