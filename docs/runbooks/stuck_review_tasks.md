@@ -26,3 +26,8 @@
 
 ## Notes
 Because default review state is in-memory, process restarts can reset queue state in local/dev deployments.
+
+## Retry storms and stuck-workflow interplay
+- During retry storms, repeated workflow attempts can repeatedly hit the same semantic assertion; with dedup guards this should emit `review_task.duplicate_detected` rather than opening new tasks.
+- If duplicate detection is absent and open task count grows linearly with retries, pause reruns and enforce idempotency keys before draining the queue.
+- For workflows that appear stuck without terminal events, inspect lineage for missing `workflow_run.completed|workflow_run.blocked|workflow_run.failed`; quarantine and replay once downstream latency stabilizes.

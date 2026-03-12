@@ -32,6 +32,7 @@ EVENT_TYPE_CATALOG: tuple[EventTypeEntry, ...] = (
     EventTypeEntry("policy.semantic_resolution.evaluated"),
     EventTypeEntry("policy.workflow_mount.evaluated"),
     EventTypeEntry("review_task.opened"),
+    EventTypeEntry("review_task.duplicate_detected"),
     EventTypeEntry("review_task.resolved"),
     EventTypeEntry("semantic_assertion.approved"),
     EventTypeEntry("semantic_assertion.created"),

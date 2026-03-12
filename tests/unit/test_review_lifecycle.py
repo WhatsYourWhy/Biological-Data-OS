@@ -68,3 +68,17 @@ def test_review_resolution_captures_structured_resolution_and_audit_links() -> N
     assert resolved_event.metadata["affects_canonical_version_refs"] == ["canonical:can-44:v3"]
     assert resolved_event.metadata["affects_semantic_version_refs"] == ["semantic:sem-44:v2"]
     assert resolved_event.metadata["affects_lineage_event_refs"] == ["lineage:wf-44:event:semantic_assertion.approved"]
+
+
+def test_open_task_deduplicates_same_open_semantic_assertion() -> None:
+    service = ReviewService()
+    semantic_assertion_ref = uuid4()
+
+    first = service.open_task(semantic_assertion_ref=semantic_assertion_ref, reason="ambiguous_mapping:crp")
+    second = service.open_task(semantic_assertion_ref=semantic_assertion_ref, reason="ambiguous_mapping:crp")
+
+    assert first.id == second.id
+
+    events = service.lineage_service.list_events_for_workflow("manual")
+    assert sum(1 for event in events if event.event_name == "review_task.opened") == 1
+    assert sum(1 for event in events if event.event_name == "review_task.duplicate_detected") == 1
