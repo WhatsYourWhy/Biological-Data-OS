@@ -1,0 +1,5 @@
+$ pytest -q tests/unit/test_lineage_controls.py
+exit_code: 0
+
+...                                                                      [100%]
+3 passed in 0.50s

@@ -1,0 +1,5 @@
+$ pytest -q tests/integration/test_ingest_to_canonical_flow.py tests/integration/test_pipeline_end_to_end.py
+exit_code: 0
+
+.....                                                                    [100%]
+5 passed in 0.59s

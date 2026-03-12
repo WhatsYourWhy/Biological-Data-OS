@@ -1,0 +1,4 @@
+$ python scripts/check_validation_matrix.py
+exit_code: 0
+
+validation matrix check passed

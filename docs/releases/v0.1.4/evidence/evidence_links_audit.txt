@@ -1,0 +1,27 @@
+$ python -c from pathlib import Path;import re;root=Path("docs/releases");checklists=sorted(root.glob("v*/release-evidence-checklist.md"));
+failed=False
+print("checklists",len(checklists))
+for p in checklists:
+ txt=p.read_text();print(f"## {p}")
+ for i,l in enumerate(txt.splitlines(),1):
+  m=re.match(r"- \[(x|X)\] (.+)",l)
+  if not m: continue
+  body=m.group(2);linked='[' in body and '](' in body and ')' in body
+  print(f"line {i}: {'OK' if linked else 'MISSING_LINK'}: {body}")
+  failed=failed or (not linked)
+print('RESULT:', 'FAIL' if failed else 'PASS')
+raise SystemExit(1 if failed else 0)
+exit_code: 0
+
+checklists 1
+## docs/releases/v0.1.0/release-evidence-checklist.md
+line 3: OK: [Validation summary](./validation-summary.md)
+line 4: OK: [Trust-plane validation](./trust-plane-validation.md)
+line 5: OK: [Migration verification](./migration-verification.md)
+line 6: OK: [Release sign-off](./sign-off.md)
+line 7: OK: [Architecture health report](./architecture-health-report.md)
+line 8: OK: [Stability scorecard review](./stability-scorecard-review.md)
+line 9: OK: [Execution confirmation](./execution-confirmation.md)
+line 10: OK: [Final go/no-go](./final-go-no-go.md)
+line 11: OK: [Waiver registry](./waivers.json)
+RESULT: PASS

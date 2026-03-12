@@ -1,0 +1,161 @@
+$ pytest -q tests/unit/test_contract_schemas.py tests/integration/test_api_endpoint_contracts.py tests/unit/test_api_route_coverage.py tests/unit/test_readiness_route.py
+exit_code: 1
+
+......F...                                                               [100%]
+=================================== FAILURES ===================================
+______________ test_key_endpoint_contract_fields_and_typed_errors ______________
+
+    def test_key_endpoint_contract_fields_and_typed_errors() -> None:
+        session = _build_session()
+    
+        source_repo = SourceRepository(session)
+        ingest_repo = IngestRepository(session)
+        canonical_repo = CanonicalRepository(session)
+        semantic_repo = SemanticRepository(session)
+    
+        source = source_repo.create_source_system(name="ehr", metadata={"tier": "gold"})
+        artifact = source_repo.create_raw_artifact(
+            source_system_id=source.id,
+            content_hash="hash-1",
+            media_type="application/json",
+            source_metadata={"family": "ehr"},
+        )
+        ingest = ingest_repo.create_ingest(
+            raw_artifact_id=artifact.id,
+            ingestion_batch_id="batch-1",
+            schema_version="v1",
+            normalized_payload={"sample_id": "S-2", "analyte": "crp", "value": 2.5, "unit": "mg/l"},
+        )
+        canonical = canonical_repo.create_version(
+            canonical_id="can-q-1",
+            ingest_id=ingest.id,
+            canonical_schema_version="v1",
+            canonical_payload={"sample_id": "S-2", "analyte": "crp", "value": 2.5, "unit": "mg/l"},
+            quality_flags={"missing_fields": []},
+            resolver_version="resolver-v1",
+            rule_version="rules-v1",
+            evidence={"workflow_run_id": "wf-q-1", "transform_run_id": "transform-1"},
+        )
+        semantic_repo.create_assertion(
+            canonical_record_id=canonical.id,
+            assertion_id="assertion-q-1",
+            state="canonicalized",
+            asserted_value={"analyte": "crp"},
+            canonicalized_value={"semantic_code": "LOINC:1988-5"},
+            resolver_version="resolver-v1",
+            rule_version="rules-v1",
+            ontology_version="loinc-2026-01",
+            evidence={"workflow_run_id": "wf-q-1"},
+        )
+        session.commit()
+    
+        canonical_payload = list_canonical_records(session)["records"][0]
+        assert canonical_payload.version_metadata["contract_version"] == "v1"
+        assert canonical_payload.validation_outcome
+        assert canonical_payload.lineage_links
+    
+        semantic_payload = list_semantic_assertions(session)["assertions"][0]
+        assert semantic_payload.version_metadata["service_version"] == "1.0.0"
+        assert semantic_payload.validation_outcome
+        assert semantic_payload.lineage_links
+    
+>       ingest_payload = create_ingest_job(
+            IngestRequestContract(
+                media_type="application/json",
+                source_metadata={"source": "lims"},
+                artifact_metadata={"connector_version": "2.1.0"},
+                content={"sample_id": "S-1", "analyte": "Glu", "value": "100", "unit": "mg/dl"},
+                canonical_id="can-api-1",
+                workflow_run_id="wf-api-1",
+                batch_id="batch-api-1",
+                schema_version="v1",
+            ),
+            service=IngestService(),
+        )
+
+tests/integration/test_api_endpoint_contracts.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+payload = IngestRequestContract(media_type='application/json', source_metadata={'source': 'lims'}, artifact_metadata={'connector...', 'unit': 'mg/dl'}, canonical_id='can-api-1', workflow_run_id='wf-api-1', batch_id='batch-api-1', schema_version='v1')
+service = <app.services.ingest_service.IngestService object at 0x7f64c2437350>
+
+    @router.post("/", response_model=IngestResponseContract)
+    def create_ingest_job(
+        payload: IngestRequestContract,
+        service: IngestService = Depends(get_ingest_service),
+    ) -> IngestResponseContract:
+        content_bytes = (
+            json.dumps(payload.content).encode("utf-8")
+            if isinstance(payload.content, dict)
+            else payload.content.encode("utf-8")
+        )
+        source_metadata = {**payload.source_metadata, "artifact_metadata": payload.artifact_metadata}
+    
+        try:
+            envelope = service.ingest(
+                content_bytes,
+                media_type=payload.media_type,
+                source_metadata=source_metadata,
+                canonical_id=payload.canonical_id,
+                workflow_run_id=payload.workflow_run_id,
+                batch_id=payload.batch_id,
+                schema_version=payload.schema_version,
+            )
+        except (SchemaUnknownError, ParserFailureError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=ErrorContract(
+                    code=ERROR_CODE_VALIDATION_REJECTION,
+                    message="ingest request failed validation",
+                    reason_code=str(exc),
+                    details={"route": "/ingest/"},
+                ).model_dump(mode="json"),
+            ) from exc
+        except IdempotencyConflictError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=ErrorContract(
+                    code=ERROR_CODE_VALIDATION_REJECTION,
+                    message="ingest idempotency conflict",
+                    reason_code=str(exc),
+                    details={"route": "/ingest/"},
+                ).model_dump(mode="json"),
+            ) from exc
+        except PolicyCheckFailedError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail=ErrorContract(
+                    code=ERROR_CODE_POLICY_DENIAL,
+                    message="ingest request denied by policy",
+                    reason_code=str(exc),
+                    details={"route": "/ingest/"},
+                ).model_dump(mode="json"),
+            ) from exc
+        except CanonicalPromotionBlockedError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=ErrorContract(
+                    code=ERROR_CODE_UNRESOLVED_MAPPING,
+                    message="canonical promotion blocked due to unresolved mapping",
+                    reason_code=exc.reason_code,
+                    details={"route": "/ingest/"},
+                ).model_dump(mode="json"),
+            ) from exc
+    
+        lineage_refs: list[LineageReferenceContract] = []
+        for event in service.lineage_service.list_events_for_workflow(payload.workflow_run_id):
+            for ref in [*event.input_refs, *event.output_refs]:
+                lineage_refs.append(
+                    LineageReferenceContract(
+                        event_name=event.event_name,
+>                       record_type=ref.record_type.value,
+                                    ^^^^^^^^^^^^^^^
+                        record_id=str(ref.record_id),
+                    )
+                )
+E               AttributeError: 'dict' object has no attribute 'record_type'
+
+app/api/routes/ingest.py:93: AttributeError
+=========================== short test summary info ============================
+FAILED tests/integration/test_api_endpoint_contracts.py::test_key_endpoint_contract_fields_and_typed_errors
+1 failed, 9 passed in 1.24s
