@@ -19,6 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 VALIDATION_COMMAND_GROUPS = {
+    "conformance_matrix": [
+        ["python", "scripts/check_validation_matrix.py"],
+    ],
     "validation_suite": [
         ["pytest", "-q", "tests/integration", "tests/persistence", "tests/unit"],
     ],
@@ -189,15 +192,17 @@ def check_command_group(name: str, commands: list[list[str]]) -> list[str]:
     failures: list[str] = []
     for cmd in commands:
         rc, output = run_command(cmd)
+        rendered = ' '.join(cmd)
         if rc != 0:
-            failures.append(f"{name} failed for command: {' '.join(cmd)}")
+            failures.append(f"{name} failed for command: {rendered}")
             continue
 
-        pass_count = extract_pass_count(output)
-        if pass_count <= 0:
-            failures.append(
-                f"{name} did not report any passing tests for command: {' '.join(cmd)}"
-            )
+        if cmd and cmd[0] == "pytest":
+            pass_count = extract_pass_count(output)
+            if pass_count <= 0:
+                failures.append(
+                    f"{name} did not report any passing tests for command: {rendered}"
+                )
     return failures
 
 
