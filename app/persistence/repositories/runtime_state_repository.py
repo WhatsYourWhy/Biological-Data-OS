@@ -17,6 +17,7 @@ class ReviewDecisionRecord:
     resolution_evidence_refs: list[str] | None = None
     affects_canonical_version_refs: list[str] | None = None
     affects_semantic_version_refs: list[str] | None = None
+    affects_lineage_event_refs: list[str] | None = None
 
 
 @dataclass(frozen=True)

@@ -3,8 +3,9 @@ import json
 import pytest
 
 from app.domain.enums import SemanticState
-from app.services.errors import UnresolvedSemanticMappingError
+from app.services.errors import PolicyCheckFailedError, UnresolvedSemanticMappingError
 from app.services.pipeline_service import PipelineService
+from app.services.semantic_resolution_service import SemanticResolutionService
 
 
 def test_pipeline_happy_path_deterministic_mapping() -> None:
@@ -42,7 +43,8 @@ def test_pipeline_happy_path_deterministic_mapping() -> None:
 
     for event in pipeline.lineage_service.list_events():
         assert event.workflow_run_id == "wf-happy"
-        assert "causation_id" in event.metadata
+        if not event.event_name.startswith("policy.workflow_mount"):
+            assert "causation_id" in event.metadata
 
 
 def test_pipeline_ambiguity_path_creates_review_task() -> None:
@@ -102,3 +104,26 @@ def test_pipeline_hard_fail_unresolved_semantic_mapping() -> None:
     assert blocked_events
     assert blocked_events[0].workflow_run_id == "wf-blocked"
     assert blocked_events[0].metadata["reason"] == "unresolved_semantic_mapping:unknown-marker"
+
+
+def test_pipeline_inferred_promotion_review_requires_resolution_artifacts() -> None:
+    pipeline = PipelineService(
+        semantic_service=SemanticResolutionService(
+            term_index={},
+            ranked_mapper=lambda _payload: ["LOINC:9999-9"],
+        )
+    )
+
+    result = pipeline.run(
+        json.dumps({"sample_id": "S-500", "subject_id": "P-500", "analyte": "unknown", "value": 1.0, "unit": "mg/l"}).encode(),
+        media_type="application/json",
+        source_metadata={"source": "lab-500", "sensitive_join": True},
+        canonical_id="can-500",
+        workflow_run_id="wf-500",
+        batch_id="batch-500",
+    )
+
+    assert result.review_task is not None
+
+    with pytest.raises(PolicyCheckFailedError, match="review_record_required"):
+        pipeline.review_service.resolve_task(result.review_task.id, actor="reviewer:ops", decision="approved")

@@ -34,4 +34,5 @@ class ReviewTask(TimestampedModel):
     resolution_evidence_refs: list[str] = Field(default_factory=list)
     affects_canonical_version_refs: list[str] = Field(default_factory=list)
     affects_semantic_version_refs: list[str] = Field(default_factory=list)
+    affects_lineage_event_refs: list[str] = Field(default_factory=list)
     validation_outcome: ValidationOutcome = ValidationOutcome.REVIEW_REQUIRED

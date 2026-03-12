@@ -19,7 +19,7 @@ Review tasks include:
 - `assignee` (queue owner or reviewer)
 - `evidence_refs` (durable evidence pointers)
 - structured resolution fields: `resolution_code`, `resolution_evidence_refs`
-- audit impact links: `affects_canonical_version_refs`, `affects_semantic_version_refs`
+- audit impact links: `affects_canonical_version_refs`, `affects_semantic_version_refs`, `affects_lineage_event_refs`
 
 ## Task lifecycle
 1. `ReviewService.open_task` validates task contract and creates `OPEN` task.
@@ -54,3 +54,30 @@ Review tasks include:
   - `resolution_code`
   - `resolution_evidence_refs`
   - affected canonical/semantic version refs when applicable
+
+
+## Canonical-promotion review triggers (required review record)
+Canonical promotion must be gated behind a resolved review record when semantic output is inferred or ambiguous.
+
+Required triggers:
+- `review_type=inferred_promotion` (semantic state `inferred`)
+- `review_type=semantic_mapping` with ambiguous semantics (`reason` prefix `ambiguous_mapping:` or `reason_codes` including `ambiguous_mapping`)
+
+For those triggers, `approved` resolution requires all of:
+- `resolution_code`
+- `resolution_evidence_refs` (non-empty)
+- `affects_canonical_version_refs` (non-empty)
+- `affects_semantic_version_refs` (non-empty)
+- `affects_lineage_event_refs` (non-empty)
+
+If any artifact is missing, promotion policy denies with `review_record_required` and canonical promotion cannot proceed.
+
+## Resolution states
+- `open`: task created and queued for reviewer assignment.
+- `resolved`: reviewer action accepted (`approved`, `escalated`, or other valid non-rejected outcome).
+- `rejected`: reviewer explicitly rejected promotion/mapping.
+
+Each resolution event must link decisions to:
+- affected canonical version refs
+- affected semantic version refs
+- affected lineage event refs
