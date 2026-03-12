@@ -40,12 +40,13 @@ Use this mandatory template before tagging, promoting, or announcing a release.
   - `docs/releases/vX.Y.Z/bug-waivers.md`.
 - Gate condition: **release is blocked when any P0/P1 is open without explicit waiver**.
 
-### 1.7 Documentation freshness gate
+### 1.7 Documentation freshness gate (required)
 - [ ] Complete `docs/doc_freshness_checklist.md` for this release.
 - [ ] `README.md`, `docs/architecture.md`, and `docs/current_release_scope.md` reflect current routes/runtime limitations.
 - [ ] API docs (`docs/api/routes_contracts.md`, `docs/api/retrieval.md`) reflect current HTTP/service behavior.
-- [ ] Runbooks reference only active endpoints and scripts.
-- [ ] Release evidence archive populated in `docs/releases/vX.Y.Z/`, including `execution-confirmation.md`.
+- [ ] Runbooks/operations docs reference only active endpoints, migrations, and scripts.
+- [ ] Archived docs are under `docs/archive/` and include replacement pointers.
+- [ ] Release artifacts contain complete sign-off metadata (no `TBD`/`Pending` placeholders).
 - Gate condition: **release-critical docs are current, non-duplicative, and traceable to code/tests**.
 
 ## 2) Release evidence archive (required)
@@ -59,8 +60,11 @@ docs/releases/vX.Y.Z/
   bug-waivers.md
   stability-scorecard-review.md
   execution-confirmation.md
+  release-evidence-checklist.md
   sign-off.md
 ```
+
+`release-evidence-checklist.md` must link the completed `docs/doc_freshness_checklist.md` and note the signer/date.
 
 ## 3) Sign-off (required)
 Release cannot proceed without both approvals.

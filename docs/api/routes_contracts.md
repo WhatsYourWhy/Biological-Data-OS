@@ -1,8 +1,10 @@
 # API Route Contracts
 
+This is the authoritative HTTP contract reference for currently mounted routes.
+
 ## Active HTTP route groups
 
-The router currently mounts:
+The router mounts:
 
 - `GET /health`
 - `GET /ready`
@@ -89,5 +91,9 @@ Supported error code families:
 
 ## Notes on partial endpoints
 
-- `GET /workflows/` is intentionally minimal and currently returns an empty list placeholder.
-- Retrieval operations (`lookup_record`, `filter_cohort`, `semantic_search`, `traverse_lineage`) are currently service-level APIs and are not mounted as HTTP routes.
+- `GET /workflows/` is intentionally minimal and currently returns `{"workflows": []}`.
+- Retrieval operations (`lookup_record`, `filter_cohort`, `semantic_search`, `traverse_lineage`) are service-level APIs, documented in `docs/api/retrieval.md`.
+
+## Archived predecessor
+
+- Historical planning doc moved to `docs/archive/biological_data_os_openapi_draft.md`.

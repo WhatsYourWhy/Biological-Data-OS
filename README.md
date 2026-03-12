@@ -86,10 +86,17 @@ pytest -q
 - Review workflow: `docs/review_workflow.md`
 - Lineage querying and audit export: `docs/lineage_querying.md`
 
+## Authoritative docs
+
+- Architecture: `docs/architecture.md`
+- API contracts: `docs/api/routes_contracts.md` and `docs/api/retrieval.md`
+- Validation and conformance: `docs/validation_matrix.md`
+- Current release scope/limits: `docs/current_release_scope.md`
+- Documentation authority index: `docs/biological_data_os_docs_index.md`
+
 ## Operations and release docs
 
 - Incident runbooks: `docs/runbooks/`
 - Migration operations: `docs/operations/migrations.md`
-- Release validation checklist: `docs/release_checklist.md`
-- Current release scope/limits: `docs/current_release_scope.md`
+- Release process + freshness gate: `docs/release_checklist.md` and `docs/doc_freshness_checklist.md`
 - Archived docs and superseded notes: `docs/archive/README.md`

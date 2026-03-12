@@ -1,4 +1,12 @@
-# Biological Data OS — Reference Repository Plan
+# [Archived] Biological Data OS — Reference Repository Plan
+
+> **Status:** Archived as superseded planning guidance.
+> **Replaced by:** `docs/biological_data_os_docs_index.md`, `docs/release_checklist.md`, and `docs/doc_freshness_checklist.md`.
+> **Archived on:** 2026-03-12.
+
+---
+
+# Original content
 
 ## Goal
 Define the implementation plan for keeping this repository as the reference implementation for API, events, domain, policy, and validation behavior.
