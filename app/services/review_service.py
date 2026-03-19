@@ -44,7 +44,14 @@ class ReviewService:
         self.lineage_service = self.trust_plane.lineage_service
         self.validation_pipeline = validation_pipeline or ValidationPipeline()
         self.observability_service = observability_service or ObservabilityService()
-        self.runtime_repository = runtime_repository or InMemoryReviewRuntimeRepository()
+        if runtime_repository is not None:
+            self.runtime_repository = runtime_repository
+        else:
+            shared_runtime_repository = getattr(self.lineage_service, "_review_runtime_repository", None)
+            if shared_runtime_repository is None:
+                shared_runtime_repository = InMemoryReviewRuntimeRepository()
+                setattr(self.lineage_service, "_review_runtime_repository", shared_runtime_repository)
+            self.runtime_repository = shared_runtime_repository
 
     def open_task(
         self,
