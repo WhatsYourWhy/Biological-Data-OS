@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate AGENT(S).md and SECURITY.md release-gate requirements."""
+"""Validate AGENTS.md and SECURITY.md release-gate requirements."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-AGENT_DOC_CANDIDATES = ("AGENT.md", "AGENTS.md")
 SECURITY_TEMPLATE_MARKERS = (
     "Use this section to tell people about which versions of your project are currently being supported with security updates.",
     "Use this section to tell people how to report a vulnerability.",
@@ -19,30 +18,29 @@ def _read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _first_existing(paths: tuple[str, ...]) -> Path | None:
-    for relative in paths:
-        candidate = ROOT / relative
-        if candidate.exists():
-            return candidate
-    return None
-
-
 def check_agent_docs() -> list[str]:
     failures: list[str] = []
-    agent_doc = _first_existing(AGENT_DOC_CANDIDATES)
-    if agent_doc is None:
-        failures.append("Missing AGENT guidance file: expected AGENT.md or AGENTS.md.")
+    agents_doc = ROOT / "AGENTS.md"
+    if not agents_doc.exists():
+        failures.append("Missing AGENTS.md.")
         return failures
 
-    content = _read_text(agent_doc).strip()
+    content = _read_text(agents_doc).strip()
     if len(content) < 80:
-        failures.append(f"{agent_doc.name} is too short to be actionable guidance.")
+        failures.append("AGENTS.md is too short to be actionable guidance.")
 
     lower = content.lower()
     if "cursor cloud specific instructions" not in lower and "cloud-agent" not in lower:
         failures.append(
-            f"{agent_doc.name} should include cloud-agent execution guidance (e.g., Cursor Cloud instructions)."
+            "AGENTS.md should include cloud-agent execution guidance (e.g., Cursor Cloud instructions)."
         )
+
+    # If AGENT.md exists as a compatibility pointer, ensure it references AGENTS.md.
+    agent_doc = ROOT / "AGENT.md"
+    if agent_doc.exists():
+        agent_content = _read_text(agent_doc)
+        if "AGENTS.md" not in agent_content:
+            failures.append("AGENT.md should reference AGENTS.md.")
 
     return failures
 

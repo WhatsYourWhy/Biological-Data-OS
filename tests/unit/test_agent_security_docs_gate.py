@@ -22,6 +22,13 @@ Add `~/.local/bin` to `PATH` when CLIs are unavailable.
 """,
     )
     _write(
+        tmp_path / "AGENT.md",
+        """# AGENT.md
+
+See `AGENTS.md` for full cloud-agent instructions.
+""",
+    )
+    _write(
         tmp_path / "SECURITY.md",
         """# Security Policy
 
@@ -51,6 +58,13 @@ Report privately through https://github.com/WhatsYourWhy/Biological-Data-OS/secu
 
 def test_agent_docs_gate_fails_when_agent_doc_is_missing(tmp_path) -> None:
     _write(
+        tmp_path / "AGENT.md",
+        """# AGENT.md
+
+See `AGENTS.md` for full cloud-agent instructions.
+""",
+    )
+    _write(
         tmp_path / "SECURITY.md",
         """# Security Policy
 
@@ -71,13 +85,15 @@ Use https://example.com/security.
     finally:
         check_agent_security_docs.ROOT = original_root
 
-    assert any("Missing AGENT guidance file" in failure for failure in failures)
+    assert any("Missing AGENTS.md" in failure for failure in failures)
 
 
 def test_security_gate_fails_when_template_text_is_present(tmp_path) -> None:
     _write(
-        tmp_path / "AGENT.md",
-        """# AGENT.md
+        tmp_path / "AGENTS.md",
+        """# AGENTS.md
+
+## Cursor Cloud specific instructions
 
 Cloud-agent instructions live here with actionable setup steps for Cursor Cloud.
 """,
@@ -104,3 +120,44 @@ Use this section to tell people how to report a vulnerability.
         check_agent_security_docs.ROOT = original_root
 
     assert any("default template placeholder text" in failure for failure in failures)
+
+
+def test_agent_pointer_must_reference_agents_doc_when_present(tmp_path) -> None:
+    _write(
+        tmp_path / "AGENTS.md",
+        """# AGENTS.md
+
+## Cursor Cloud specific instructions
+
+Use `pip install -e '.[dev]'` and `pytest -q`.
+""",
+    )
+    _write(
+        tmp_path / "AGENT.md",
+        """# AGENT.md
+
+This file exists.
+""",
+    )
+    _write(
+        tmp_path / "SECURITY.md",
+        """# Security Policy
+
+## Supported Versions
+| Version | Supported |
+| ------- | --------- |
+| main | :white_check_mark: |
+
+## Reporting a Vulnerability
+Use https://example.com/security.
+""",
+    )
+
+    original_root = check_agent_security_docs.ROOT
+    check_agent_security_docs.ROOT = tmp_path
+    try:
+        failures = check_agent_security_docs.check_agent_docs()
+    finally:
+        check_agent_security_docs.ROOT = original_root
+
+    assert any("AGENT.md should reference AGENTS.md." in failure for failure in failures)
