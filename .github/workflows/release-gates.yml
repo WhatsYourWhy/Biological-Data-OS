@@ -16,25 +16,28 @@ jobs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - uses: actions/checkout@v4
-      - id: filter
-        uses: dorny/paths-filter@v3
         with:
-          filters: |
-            agent_security_docs:
-              - 'AGENT.md'
-              - 'AGENTS.md'
-              - 'SECURITY.md'
-            non_agent_security:
-              - '**'
-              - '!AGENT.md'
-              - '!AGENTS.md'
-              - '!SECURITY.md'
+          fetch-depth: 0
       - id: scope
         run: |
-          if [[ "${{ steps.filter.outputs.agent_security_docs }}" == "true" && "${{ steps.filter.outputs.non_agent_security }}" == "false" ]]; then
-            echo "docs_only=true" >> "$GITHUB_OUTPUT"
-          else
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          CHANGED_FILES="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+
+          if [[ -z "$CHANGED_FILES" ]]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if printf '%s\n' "$CHANGED_FILES" | grep -Ev '^(.github/workflows/release-gates\.yml|scripts/check_agent_security_docs\.py|tests/unit/test_agent_security_docs_gate\.py|AGENT\.md|AGENTS\.md|SECURITY\.md)$' >/dev/null; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
           fi
 
   agent-security-docs-gate:
