@@ -2,20 +2,33 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security fixes are applied to the current development line and the latest tagged release train.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| Version | Supported | Notes |
+| ------- | --------- | ----- |
+| `main` | :white_check_mark: | Active development branch; receives security fixes first. |
+| `v0.1.x` | :white_check_mark: | Latest supported release line. |
+| `< v0.1.0` | :x: | No longer receives security updates. |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please do not disclose vulnerabilities in public issues or pull requests.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Use GitHub private vulnerability reporting:
+
+- https://github.com/WhatsYourWhy/Biological-Data-OS/security/advisories/new
+
+When submitting a report, include:
+
+- affected component/file(s)
+- reproduction steps or proof of concept
+- expected impact and exploitation prerequisites
+- suggested remediation (if available)
+
+Triage and response targets:
+
+- Initial acknowledgement: within 3 business days
+- Triage decision and severity assignment: within 7 business days
+- Ongoing status updates: at least every 7 business days until resolution
+
+Once validated, fixes are developed in a private patch workflow and disclosed after a remediation release is available.
