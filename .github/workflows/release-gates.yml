@@ -9,8 +9,51 @@ on:
       - 'v*'
 
 jobs:
+  change-scope:
+    name: Change Scope
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            agent_security_docs:
+              - 'AGENT.md'
+              - 'AGENTS.md'
+              - 'SECURITY.md'
+            non_agent_security:
+              - '**'
+              - '!AGENT.md'
+              - '!AGENTS.md'
+              - '!SECURITY.md'
+      - id: scope
+        run: |
+          if [[ "${{ steps.filter.outputs.agent_security_docs }}" == "true" && "${{ steps.filter.outputs.non_agent_security }}" == "false" ]]; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  agent-security-docs-gate:
+    name: Agent/Security Docs Gate
+    needs: change-scope
+    if: github.event_name == 'pull_request' && needs.change-scope.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate AGENT(S).md and SECURITY.md
+        run: python scripts/check_agent_security_docs.py
+
   conformance-matrix:
     name: Conformance Matrix
+    needs: change-scope
+    if: github.event_name != 'pull_request' || needs.change-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +69,8 @@ jobs:
 
   contract-tests:
     name: Contract Tests
+    needs: change-scope
+    if: github.event_name != 'pull_request' || needs.change-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +86,8 @@ jobs:
 
   replay-tests:
     name: Replay Tests
+    needs: change-scope
+    if: github.event_name != 'pull_request' || needs.change-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +103,8 @@ jobs:
 
   migration-verification:
     name: Migration Verification
+    needs: change-scope
+    if: github.event_name != 'pull_request' || needs.change-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +120,8 @@ jobs:
 
   trust-plane-validation:
     name: Trust-plane Validation
+    needs: change-scope
+    if: github.event_name != 'pull_request' || needs.change-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +137,8 @@ jobs:
 
   validation-suite:
     name: Validation Suite
+    needs: change-scope
+    if: github.event_name != 'pull_request' || needs.change-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -101,8 +154,10 @@ jobs:
 
   release-gate-enforcement:
     name: Release Gate Enforcement
+    if: github.event_name != 'pull_request' || needs.change-scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     needs:
+      - change-scope
       - conformance-matrix
       - contract-tests
       - replay-tests

@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from scripts import check_agent_security_docs
+
+
+def _write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def test_agent_security_docs_gate_passes_with_actionable_docs(tmp_path) -> None:
+    _write(
+        tmp_path / "AGENTS.md",
+        """# AGENTS.md
+
+## Cursor Cloud specific instructions
+
+Use `pip install -e '.[dev]'`, `pytest -q`, and `uvicorn app.main:app --reload`.
+Add `~/.local/bin` to `PATH` when CLIs are unavailable.
+""",
+    )
+    _write(
+        tmp_path / "SECURITY.md",
+        """# Security Policy
+
+## Supported Versions
+
+| Version | Supported |
+| ------- | --------- |
+| main | :white_check_mark: |
+| v0.1.x | :white_check_mark: |
+| < v0.1.0 | :x: |
+
+## Reporting a Vulnerability
+
+Report privately through https://github.com/WhatsYourWhy/Biological-Data-OS/security/advisories/new.
+""",
+    )
+
+    original_root = check_agent_security_docs.ROOT
+    check_agent_security_docs.ROOT = tmp_path
+    try:
+        failures = [*check_agent_security_docs.check_agent_docs(), *check_agent_security_docs.check_security_policy()]
+    finally:
+        check_agent_security_docs.ROOT = original_root
+
+    assert failures == []
+
+
+def test_agent_docs_gate_fails_when_agent_doc_is_missing(tmp_path) -> None:
+    _write(
+        tmp_path / "SECURITY.md",
+        """# Security Policy
+
+## Supported Versions
+| Version | Supported |
+| ------- | --------- |
+| main | :white_check_mark: |
+
+## Reporting a Vulnerability
+Use https://example.com/security.
+""",
+    )
+
+    original_root = check_agent_security_docs.ROOT
+    check_agent_security_docs.ROOT = tmp_path
+    try:
+        failures = check_agent_security_docs.check_agent_docs()
+    finally:
+        check_agent_security_docs.ROOT = original_root
+
+    assert any("Missing AGENT guidance file" in failure for failure in failures)
+
+
+def test_security_gate_fails_when_template_text_is_present(tmp_path) -> None:
+    _write(
+        tmp_path / "AGENT.md",
+        """# AGENT.md
+
+Cloud-agent instructions live here with actionable setup steps for Cursor Cloud.
+""",
+    )
+    _write(
+        tmp_path / "SECURITY.md",
+        """# Security Policy
+
+## Supported Versions
+
+Use this section to tell people about which versions of your project are currently being supported with security updates.
+
+## Reporting a Vulnerability
+
+Use this section to tell people how to report a vulnerability.
+""",
+    )
+
+    original_root = check_agent_security_docs.ROOT
+    check_agent_security_docs.ROOT = tmp_path
+    try:
+        failures = check_agent_security_docs.check_security_policy()
+    finally:
+        check_agent_security_docs.ROOT = original_root
+
+    assert any("default template placeholder text" in failure for failure in failures)
