@@ -36,7 +36,7 @@ def list_lineage_events(
     if event_prefix and (workflow_run_id or (record_type and record_id)):
         events = [event for event in events if event.event_name.startswith(event_prefix)]
 
-    return {"events": [event.model_dump(mode="json") for event in events]}
+    return {"events": [event.to_legacy_dict() for event in events]}
 
 
 @router.get("/audit-export/{workflow_run_id}")

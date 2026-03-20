@@ -69,6 +69,7 @@ class LineageService:
         resolved_tenant = tenant_id.strip() or "default"
         resolved_correlation = (correlation_id or workflow_run_id).strip()
         resolved_causation = str(causation_id or event_metadata.get("causation_id") or f"wf:{workflow_run_id}:{canonical_event_type}").strip()
+        event_metadata.setdefault("causation_id", resolved_causation)
         envelope_payload = {
             "operation_name": operation_name,
             "operation_version": operation_version,

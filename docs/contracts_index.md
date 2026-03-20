@@ -45,6 +45,7 @@ Authoritative contract schemas live under `schemas/canonical/`, `schemas/events/
 | ingest.durability_verified | schemas/events/base_envelope_v1.json |
 | semantic_assertion.escalated | schemas/events/base_envelope_v1.json |
 | review_task.resolved | schemas/events/base_envelope_v1.json |
+| review_task.duplicate_detected | schemas/events/base_envelope_v1.json |
 | workflow_run.started | schemas/events/workflow_run_started_v1.json |
 | workflow_run.agent_escalated | schemas/events/base_envelope_v1.json |
 | semantic_assertion.created | schemas/events/semantic_assertion_created_v1.json |
