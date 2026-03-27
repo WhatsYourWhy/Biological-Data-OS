@@ -60,10 +60,10 @@ def _probe_runtime_dependencies(container: RuntimeContainer, session: Session) -
             source_metadata={"probe": "ready"},
         )
         if artifact_registry.get_payload(artifact) != b"readiness-check":
-            raise ValueError("raw store payload mismatch")
-        checks["raw_store"] = {"status": "healthy", "reason": ""}
+            raise ValueError("artifact registry payload mismatch")
+        checks["artifact_registry"] = {"status": "healthy", "reason": ""}
     except Exception as exc:  # pragma: no cover - runtime guard rail
-        checks["raw_store"] = {"status": "unhealthy", "reason": str(exc)}
+        checks["artifact_registry"] = {"status": "unhealthy", "reason": str(exc)}
 
     try:
         container.observability_service.metrics()
