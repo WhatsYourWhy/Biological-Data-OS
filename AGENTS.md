@@ -19,6 +19,5 @@ Biological Data OS is a self-contained FastAPI + SQLAlchemy monolith for biologi
 
 - Add `~/.local/bin` to `PATH` (`export PATH="$HOME/.local/bin:$PATH"`) if `pytest`, `uvicorn`, `alembic`, or `ruff` are not found.
 - `ruff` is configured in `pyproject.toml` but may need a separate install (`pip install ruff`) in some environments.
-- `/ready` may report `raw_store` unhealthy in in-memory mode; this is expected and does not block ingestion.
 - `docker-compose.yml` references a Dockerfile that is not present. Use direct local commands instead of Docker.
 - Test runs use in-memory SQLite and do not require migrations; the dev server uses on-disk SQLite and does require migrations.
