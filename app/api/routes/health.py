@@ -51,14 +51,15 @@ def _probe_migrations(session: Session) -> dict[str, str]:
 
 def _probe_runtime_dependencies(container: RuntimeContainer, session: Session) -> dict[str, dict[str, str]]:
     checks: dict[str, dict[str, str]] = {}
+    artifact_registry = container.artifact_registry
 
     try:
-        artifact = container.raw_store.store_raw_bytes(
+        artifact = artifact_registry.store_raw_bytes(
             b"readiness-check",
             media_type="text/plain",
             source_metadata={"probe": "ready"},
         )
-        if container.raw_store.get_payload(artifact) != b"readiness-check":
+        if artifact_registry.get_payload(artifact) != b"readiness-check":
             raise ValueError("raw store payload mismatch")
         checks["raw_store"] = {"status": "healthy", "reason": ""}
     except Exception as exc:  # pragma: no cover - runtime guard rail
