@@ -24,7 +24,7 @@ class _FailingArtifactRegistry(ArtifactRegistry):
         media_type: str,
         source_metadata: dict[str, Any] | None = None,
     ) -> RawArtifact:
-        raise RuntimeError("raw store unavailable")
+        raise RuntimeError("artifact registry unavailable")
 
     def get_payload(self, artifact: RawArtifact) -> bytes:  # pragma: no cover - unreachable when store fails
         raise AssertionError("should not be called")
@@ -92,7 +92,7 @@ def test_readiness_route_reports_healthy_dependencies_filesystem_backend(monkeyp
 
     assert response.status_code == 200
     assert payload["status"] == "ready"
-    assert payload["dependencies"]["raw_store"] == {"status": "healthy", "reason": ""}
+    assert payload["dependencies"]["artifact_registry"] == {"status": "healthy", "reason": ""}
 
 
 def test_readiness_route_surfaces_unhealthy_failure_reason_memory_backend(monkeypatch, tmp_path) -> None:
@@ -115,9 +115,9 @@ def test_readiness_route_surfaces_unhealthy_failure_reason_memory_backend(monkey
     assert response.status_code == 503
     assert payload["status"] == "not_ready"
     assert payload["database"] == {"status": "healthy", "reason": ""}
-    assert payload["dependencies"]["raw_store"] == {
+    assert payload["dependencies"]["artifact_registry"] == {
         "status": "unhealthy",
-        "reason": "raw store unavailable",
+        "reason": "artifact registry unavailable",
     }
 
 
@@ -140,9 +140,9 @@ def test_readiness_route_surfaces_unhealthy_failure_reason_filesystem_backend(mo
 
     assert response.status_code == 503
     assert payload["status"] == "not_ready"
-    assert payload["dependencies"]["raw_store"] == {
+    assert payload["dependencies"]["artifact_registry"] == {
         "status": "unhealthy",
-        "reason": "raw store unavailable",
+        "reason": "artifact registry unavailable",
     }
 
 
@@ -153,4 +153,4 @@ def test_probe_runtime_dependencies_uses_artifact_registry_interface(monkeypatch
 
     checks = _probe_runtime_dependencies(container=container, session=_FakeSession())
 
-    assert checks["raw_store"]["status"] == "healthy"
+    assert checks["artifact_registry"]["status"] == "healthy"
