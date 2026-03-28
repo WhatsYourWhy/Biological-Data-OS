@@ -3,8 +3,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from jsonschema import Draft202012Validator, FormatChecker
-from referencing import Registry, Resource
+import pytest
+
+jsonschema = pytest.importorskip("jsonschema")
+referencing = pytest.importorskip("referencing")
+Draft202012Validator = jsonschema.Draft202012Validator
+FormatChecker = jsonschema.FormatChecker
+Registry = referencing.Registry
+Resource = referencing.Resource
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
