@@ -47,6 +47,7 @@ Use this mandatory template before tagging, promoting, or announcing a release.
 ### 1.8 Documentation freshness gate (required)
 - [ ] Complete `docs/doc_freshness_checklist.md` for this release.
 - [ ] `README.md`, `docs/architecture.md`, and `docs/current_release_scope.md` reflect current routes/runtime limitations.
+- [ ] `python scripts/check_agent_security_docs.py` passes (includes container setup doc validation).
 - [ ] API docs (`docs/api/routes_contracts.md`, `docs/api/retrieval.md`) reflect current HTTP/service behavior.
 - [ ] Runbooks/operations docs reference only active endpoints, migrations, and scripts.
 - [ ] Archived docs are under `docs/archive/` and include replacement pointers.
