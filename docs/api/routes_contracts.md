@@ -65,6 +65,44 @@ Data-bearing routes expose consistent metadata fields where applicable:
 
 Both responses return typed lists (`records` / `assertions`) with version, validation, provenance, and lineage link metadata.
 
+### `GET /workflows/`
+
+Returns latest workflow-run versions keyed by `workflow_id`, with optional `status` filtering and `limit` / `offset` pagination.
+
+Query params:
+
+- `status` (optional string)
+- `limit` (default `50`, min `1`, max `200`)
+- `offset` (default `0`, min `0`)
+
+Response shape:
+
+```json
+{
+  "workflows": [
+    {
+      "workflow_id": "wf-a",
+      "run_version": 2,
+      "status": "completed",
+      "workflow_metadata": {
+        "definition": "ingest"
+      },
+      "version_metadata": {
+        "event_version": "1",
+        "contract_version": "v1",
+        "service_version": "1.0.0"
+      }
+    }
+  ],
+  "pagination": {
+    "limit": 50,
+    "offset": 0,
+    "total": 1,
+    "status": "completed"
+  }
+}
+```
+
 ## Error contract
 
 Policy and validation failures use a typed model under `detail`:
@@ -91,7 +129,6 @@ Supported error code families:
 
 ## Notes on partial endpoints
 
-- `GET /workflows/` is intentionally minimal and currently returns `{"workflows": []}`.
 - Retrieval operations (`lookup_record`, `filter_cohort`, `semantic_search`, `traverse_lineage`) are service-level APIs, documented in `docs/api/retrieval.md`.
 
 ## Archived predecessor

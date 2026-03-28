@@ -164,6 +164,23 @@ class SourceSummaryContract(BaseModel):
     updated_at: str
 
 
+class WorkflowRunSummaryContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workflow_id: str
+    run_version: int
+    status: str
+    workflow_metadata: dict[str, Any] = Field(default_factory=dict)
+    version_metadata: dict[str, str] = Field(default_factory=dict)
+
+
+class WorkflowRunsListContract(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workflows: list[WorkflowRunSummaryContract] = Field(default_factory=list)
+    pagination: dict[str, Any] = Field(default_factory=dict)
+
+
 class ErrorContract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
