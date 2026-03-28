@@ -4,15 +4,24 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.persistence.repositories.validation_dashboard_repository import ValidationDashboardRepository
 from app.persistence.repositories.semantic_artifact_repository import SemanticArtifactRepository
+from app.persistence.repositories.workflow_repository import WorkflowRepository
+from app.services.contracts import WorkflowRunsListContract
 from app.services.pipeline_service import PipelineService
 from app.services.runtime import get_pipeline_service
+from app.services.workflow_service import WorkflowService
 
 router = APIRouter()
 
 
 @router.get("/")
-def list_workflows() -> dict[str, list[dict[str, str]]]:
-    return {"workflows": []}
+def list_workflows(
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    session: Session = Depends(get_session),
+) -> WorkflowRunsListContract:
+    service = WorkflowService(WorkflowRepository(session))
+    return service.list_workflows(status=status, limit=limit, offset=offset)
 
 
 @router.get("/validation/outcomes/by-source-family")
