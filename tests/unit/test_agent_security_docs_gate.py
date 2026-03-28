@@ -18,6 +18,7 @@ def test_agent_security_docs_gate_passes_with_actionable_docs(tmp_path) -> None:
 ## Cursor Cloud specific instructions
 
 Use `pip install -e '.[dev]'`, `pytest -q`, and `uvicorn app.main:app --reload`.
+Use `docker compose up --build api` for containerized startup.
 Add `~/.local/bin` to `PATH` when CLIs are unavailable.
 """,
     )
@@ -26,6 +27,24 @@ Add `~/.local/bin` to `PATH` when CLIs are unavailable.
         """# AGENT.md
 
 See `AGENTS.md` for full cloud-agent instructions.
+""",
+    )
+    _write(
+        tmp_path / "docker-compose.yml",
+        """version: "3.9"
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+""",
+    )
+    _write(tmp_path / "Dockerfile", "FROM python:3.11-slim\n")
+    _write(
+        tmp_path / "README.md",
+        """# README
+
+Use `docker compose up --build api` for containerized startup.
 """,
     )
     _write(
@@ -49,7 +68,11 @@ Report privately through https://github.com/WhatsYourWhy/Biological-Data-OS/secu
     original_root = check_agent_security_docs.ROOT
     check_agent_security_docs.ROOT = tmp_path
     try:
-        failures = [*check_agent_security_docs.check_agent_docs(), *check_agent_security_docs.check_security_policy()]
+        failures = [
+            *check_agent_security_docs.check_agent_docs(),
+            *check_agent_security_docs.check_container_setup_docs(),
+            *check_agent_security_docs.check_security_policy(),
+        ]
     finally:
         check_agent_security_docs.ROOT = original_root
 
@@ -161,3 +184,41 @@ Use https://example.com/security.
         check_agent_security_docs.ROOT = original_root
 
     assert any("AGENT.md should reference AGENTS.md." in failure for failure in failures)
+
+
+def test_container_setup_gate_fails_when_compose_has_no_dockerfile(tmp_path) -> None:
+    _write(
+        tmp_path / "AGENTS.md",
+        """# AGENTS.md
+
+## Cursor Cloud specific instructions
+
+Use `docker compose up --build api` for containerized startup.
+""",
+    )
+    _write(
+        tmp_path / "README.md",
+        """# README
+
+Use `docker compose up --build api` for containerized startup.
+""",
+    )
+    _write(
+        tmp_path / "docker-compose.yml",
+        """version: "3.9"
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+""",
+    )
+
+    original_root = check_agent_security_docs.ROOT
+    check_agent_security_docs.ROOT = tmp_path
+    try:
+        failures = check_agent_security_docs.check_container_setup_docs()
+    finally:
+        check_agent_security_docs.ROOT = original_root
+
+    assert any("Dockerfile is missing" in failure for failure in failures)

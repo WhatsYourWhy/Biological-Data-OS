@@ -15,7 +15,6 @@ The repository is a **V1 monolith** with an end-to-end in-process trust-plane pi
 ### Current limitations
 - `GET /workflows/` currently returns an empty placeholder listing (`{"workflows": []}`), while observability and validation dashboard endpoints are implemented.
 - Default runtime wiring keeps review runtime queue state in-memory (`InMemoryReviewRuntimeRepository`) unless extended by higher-level integrations.
-- `docker-compose.yml` references a Dockerfile that is not currently present in this repository.
 
 ## Repository map
 
@@ -66,6 +65,16 @@ alembic upgrade head
 
 ```bash
 uvicorn app.main:app --reload
+```
+
+Then open:
+- API root: `http://127.0.0.1:8000`
+- OpenAPI docs: `http://127.0.0.1:8000/docs`
+
+### Run API with Docker Compose (optional)
+
+```bash
+docker compose up --build api
 ```
 
 Then open:

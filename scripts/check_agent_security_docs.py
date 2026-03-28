@@ -45,6 +45,30 @@ def check_agent_docs() -> list[str]:
     return failures
 
 
+def check_container_setup_docs() -> list[str]:
+    failures: list[str] = []
+    compose_path = ROOT / "docker-compose.yml"
+    dockerfile_path = ROOT / "Dockerfile"
+    readme_path = ROOT / "README.md"
+    agents_path = ROOT / "AGENTS.md"
+
+    if compose_path.exists() and not dockerfile_path.exists():
+        failures.append("docker-compose.yml exists but Dockerfile is missing.")
+
+    if compose_path.exists():
+        required_command = "docker compose up --build api"
+        for doc_path in (readme_path, agents_path):
+            if not doc_path.exists():
+                failures.append(f"Missing setup doc: {doc_path.name}.")
+                continue
+
+            doc_content = _read_text(doc_path)
+            if required_command not in doc_content:
+                failures.append(f"{doc_path.name} is missing container startup command: `{required_command}`.")
+
+    return failures
+
+
 def _extract_reporting_section(security_md: str) -> str:
     match = re.search(
         r"##\s+Reporting a Vulnerability(.*?)(?:\n##\s+|\Z)",
@@ -91,7 +115,7 @@ def check_security_policy() -> list[str]:
 
 
 def main() -> int:
-    failures = [*check_agent_docs(), *check_security_policy()]
+    failures = [*check_agent_docs(), *check_container_setup_docs(), *check_security_policy()]
     if failures:
         print("Agent/Security docs gate FAILED:")
         for failure in failures:
