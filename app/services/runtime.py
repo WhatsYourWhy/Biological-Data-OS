@@ -7,7 +7,11 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.persistence.repositories.runtime_state_repository import InMemoryReviewRuntimeRepository
+from app.persistence.repositories.runtime_state_repository import (
+    InMemoryReviewRuntimeRepository,
+    PersistentReviewRuntimeRepository,
+    ReviewRuntimeRepository,
+)
 from app.services.ingest_service import IngestService
 from app.services.interfaces import ArtifactRegistry, CanonicalizationContract, LineageContract, SemanticResolutionContract
 from app.services.lineage_service import LineageService
@@ -32,7 +36,15 @@ class RuntimeContainer:
         self.canonicalization: CanonicalizationContract = CanonicalizationService()
         self.semantic_resolution: SemanticResolutionContract = SemanticResolutionService()
         self.observability_service = ObservabilityService()
+        self.review_runtime_repository_mode = os.getenv("REVIEW_RUNTIME_REPOSITORY", "memory").strip().lower()
         self.review_runtime_repository = InMemoryReviewRuntimeRepository()
+
+    def create_review_runtime_repository(self, *, session: Session | None = None) -> ReviewRuntimeRepository:
+        if self.review_runtime_repository_mode == "persistent":
+            if session is None:
+                raise ValueError("session is required for REVIEW_RUNTIME_REPOSITORY=persistent")
+            return PersistentReviewRuntimeRepository(session=session)
+        return self.review_runtime_repository
 
 
 def create_runtime_container() -> RuntimeContainer:
@@ -59,11 +71,12 @@ def get_lineage_service(session: Session = Depends(get_request_session)) -> Line
 def get_review_service(
     container: RuntimeContainer = Depends(get_runtime_container),
     lineage_service: LineageContract = Depends(get_lineage_service),
+    session: Session = Depends(get_request_session),
 ) -> ReviewService:
     return ReviewService(
         lineage_service=lineage_service,
         observability_service=container.observability_service,
-        runtime_repository=container.review_runtime_repository,
+        runtime_repository=container.create_review_runtime_repository(session=session),
     )
 
 

@@ -40,6 +40,7 @@ class _AllowingGateway:
 
 def _build_container(monkeypatch, tmp_path: Path, backend: str) -> RuntimeContainer:
     monkeypatch.setenv("RAW_STORE_BACKEND", backend)
+    monkeypatch.setenv("REVIEW_RUNTIME_REPOSITORY", "memory")
     if backend == "filesystem":
         monkeypatch.setenv("RAW_STORE_PATH", str(tmp_path / "raw-store"))
     else:
@@ -67,6 +68,7 @@ def test_readiness_route_reports_healthy_dependencies_memory_backend(monkeypatch
 
     assert response.status_code == 200
     assert payload["status"] == "ready"
+    assert payload["runtime"]["review_runtime_repository_mode"] == "memory"
     assert payload["database"]["status"] == "healthy"
     assert payload["migrations"]["status"] == "healthy"
     assert all(check["status"] == "healthy" for check in payload["dependencies"].values())
@@ -92,6 +94,7 @@ def test_readiness_route_reports_healthy_dependencies_filesystem_backend(monkeyp
 
     assert response.status_code == 200
     assert payload["status"] == "ready"
+    assert payload["runtime"]["review_runtime_repository_mode"] == "memory"
     assert payload["dependencies"]["artifact_registry"] == {"status": "healthy", "reason": ""}
 
 
@@ -114,6 +117,7 @@ def test_readiness_route_surfaces_unhealthy_failure_reason_memory_backend(monkey
 
     assert response.status_code == 503
     assert payload["status"] == "not_ready"
+    assert payload["runtime"]["review_runtime_repository_mode"] == "memory"
     assert payload["database"] == {"status": "healthy", "reason": ""}
     assert payload["dependencies"]["artifact_registry"] == {
         "status": "unhealthy",
@@ -140,6 +144,7 @@ def test_readiness_route_surfaces_unhealthy_failure_reason_filesystem_backend(mo
 
     assert response.status_code == 503
     assert payload["status"] == "not_ready"
+    assert payload["runtime"]["review_runtime_repository_mode"] == "memory"
     assert payload["dependencies"]["artifact_registry"] == {
         "status": "unhealthy",
         "reason": "artifact registry unavailable",

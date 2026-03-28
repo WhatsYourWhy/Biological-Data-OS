@@ -6,9 +6,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import Base
-from app.persistence.repositories.runtime_state_repository import InMemoryReviewRuntimeRepository
+from app.persistence.repositories.runtime_state_repository import (
+    InMemoryReviewRuntimeRepository,
+    PersistentReviewRuntimeRepository,
+)
 from app.services.lineage_service import LineageService
 from app.services.review_service import ReviewService
+from app.services.runtime import RuntimeContainer
 
 
 def test_review_service_state_survives_service_reinstantiation() -> None:
@@ -50,3 +54,17 @@ def test_lineage_service_events_survive_service_reinstantiation_with_db_session(
     assert events[0].event_name == "workflow_run.started"
 
     session_b.close()
+
+
+def test_runtime_container_supports_persistent_review_runtime_repository(monkeypatch) -> None:
+    monkeypatch.setenv("REVIEW_RUNTIME_REPOSITORY", "persistent")
+    container = RuntimeContainer()
+
+    engine = create_engine("sqlite:///:memory:", future=True)
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False, class_=Session)
+    session = SessionLocal()
+    repository = container.create_review_runtime_repository(session=session)
+
+    assert isinstance(repository, PersistentReviewRuntimeRepository)
+
+    session.close()

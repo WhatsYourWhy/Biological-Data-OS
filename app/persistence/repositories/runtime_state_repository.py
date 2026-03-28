@@ -4,7 +4,11 @@ from dataclasses import dataclass
 from threading import Lock
 from uuid import UUID
 
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
 from app.domain.review import ReviewTask
+from app.persistence.models import ReviewTaskModel, WorkflowRunModel
 
 
 @dataclass(frozen=True)
@@ -94,3 +98,188 @@ class InMemoryReviewRuntimeRepository(ReviewRuntimeRepository):
                 approved_outcomes=self._decision_outcomes["approved"],
                 rejected_outcomes=self._decision_outcomes["rejected"],
             )
+
+
+class PersistentReviewRuntimeRepository(ReviewRuntimeRepository):
+    _WORKFLOW_RUNTIME_ID = "__review_runtime__"
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def save_task(self, task: ReviewTask) -> None:
+        latest_version = (
+            self._session.query(func.max(ReviewTaskModel.task_version))
+            .filter(ReviewTaskModel.task_id == str(task.id))
+            .scalar()
+            or 0
+        )
+        model = ReviewTaskModel(
+            task_id=str(task.id),
+            task_version=latest_version + 1,
+            semantic_assertion_id=task.semantic_assertion_ref,
+            status=task.status.value,
+            priority=task.priority.value,
+            reason=task.reason,
+            validation_outcome=task.validation_outcome.value,
+            validation_stages=[],
+            assignee=task.assignee,
+            resolution_note=task.resolution_note,
+            evidence={
+                "reason_codes": task.reason_codes,
+                "evidence_refs": task.evidence_refs,
+                "candidate_evidence": task.candidate_evidence,
+                "review_class": task.review_class.value,
+                "review_type": task.review_type.value,
+                "subject_ref": task.subject_ref,
+                "resolution_code": task.resolution_code,
+                "resolution_evidence_refs": task.resolution_evidence_refs,
+                "affects_canonical_version_refs": task.affects_canonical_version_refs,
+                "affects_semantic_version_refs": task.affects_semantic_version_refs,
+                "affects_lineage_event_refs": task.affects_lineage_event_refs,
+            },
+            event_version=1,
+        )
+        self._session.add(model)
+        self._session.flush()
+
+    def get_task(self, task_id: UUID) -> ReviewTask | None:
+        latest = self._latest_task_models()
+        model = latest.get(str(task_id))
+        if model is None:
+            return None
+        return self._model_to_domain(model)
+
+    def list_tasks(self) -> list[ReviewTask]:
+        latest = self._latest_task_models()
+        return [self._model_to_domain(model) for model in latest.values()]
+
+    def save_decision(self, decision: ReviewDecisionRecord) -> None:
+        model = (
+            self._session.query(ReviewTaskModel)
+            .filter(ReviewTaskModel.task_id == str(decision.task_id))
+            .order_by(ReviewTaskModel.task_version.desc())
+            .first()
+        )
+        if model is None:
+            return
+        evidence = dict(model.evidence or {})
+        evidence["decision_record"] = {
+            "task_id": str(decision.task_id),
+            "decision": decision.decision,
+            "actor": decision.actor,
+            "note": decision.note,
+            "resolution_code": decision.resolution_code,
+            "resolution_evidence_refs": decision.resolution_evidence_refs or [],
+            "affects_canonical_version_refs": decision.affects_canonical_version_refs or [],
+            "affects_semantic_version_refs": decision.affects_semantic_version_refs or [],
+            "affects_lineage_event_refs": decision.affects_lineage_event_refs or [],
+        }
+        model.evidence = evidence
+        self._session.flush()
+
+    def get_decision(self, task_id: UUID) -> ReviewDecisionRecord | None:
+        model = (
+            self._session.query(ReviewTaskModel)
+            .filter(ReviewTaskModel.task_id == str(task_id))
+            .order_by(ReviewTaskModel.task_version.desc())
+            .first()
+        )
+        if model is None:
+            return None
+        raw = (model.evidence or {}).get("decision_record")
+        if raw is None:
+            return None
+        return ReviewDecisionRecord(
+            task_id=UUID(str(raw["task_id"])),
+            decision=str(raw["decision"]),
+            actor=str(raw["actor"]),
+            note=raw.get("note"),
+            resolution_code=raw.get("resolution_code"),
+            resolution_evidence_refs=list(raw.get("resolution_evidence_refs") or []),
+            affects_canonical_version_refs=list(raw.get("affects_canonical_version_refs") or []),
+            affects_semantic_version_refs=list(raw.get("affects_semantic_version_refs") or []),
+            affects_lineage_event_refs=list(raw.get("affects_lineage_event_refs") or []),
+        )
+
+    def increment_decision_outcome(self, decision: str) -> None:
+        return
+
+    def record_workflow(self, *, escalated: bool) -> None:
+        latest_version = (
+            self._session.query(func.max(WorkflowRunModel.run_version))
+            .filter(WorkflowRunModel.workflow_run_id == self._WORKFLOW_RUNTIME_ID)
+            .scalar()
+            or 0
+        )
+        self._session.add(
+            WorkflowRunModel(
+                workflow_run_id=self._WORKFLOW_RUNTIME_ID,
+                run_version=latest_version + 1,
+                status="active",
+                run_metadata={"escalated": escalated},
+                event_version=1,
+            )
+        )
+        self._session.flush()
+
+    def get_state(self) -> ReviewRuntimeState:
+        decision_records = [decision for decision in (self.get_decision(task.id) for task in self.list_tasks()) if decision is not None]
+        approved_outcomes = sum(1 for decision in decision_records if decision.decision == "approved")
+        rejected_outcomes = sum(1 for decision in decision_records if decision.decision == "rejected")
+        workflow_total = (
+            self._session.query(func.count(WorkflowRunModel.id))
+            .filter(WorkflowRunModel.workflow_run_id == self._WORKFLOW_RUNTIME_ID)
+            .scalar()
+            or 0
+        )
+        workflow_escalated = (
+            self._session.query(func.count(WorkflowRunModel.id))
+            .filter(
+                WorkflowRunModel.workflow_run_id == self._WORKFLOW_RUNTIME_ID,
+                WorkflowRunModel.run_metadata["escalated"].as_boolean() == True,  # noqa: E712
+            )
+            .scalar()
+            or 0
+        )
+        return ReviewRuntimeState(
+            workflow_total=int(workflow_total),
+            workflow_escalated=int(workflow_escalated),
+            approved_outcomes=approved_outcomes,
+            rejected_outcomes=rejected_outcomes,
+        )
+
+    def _latest_task_models(self) -> dict[str, ReviewTaskModel]:
+        rows = (
+            self._session.query(ReviewTaskModel)
+            .order_by(ReviewTaskModel.task_id.asc(), ReviewTaskModel.task_version.desc())
+            .all()
+        )
+        latest: dict[str, ReviewTaskModel] = {}
+        for row in rows:
+            latest.setdefault(row.task_id, row)
+        return latest
+
+    @staticmethod
+    def _model_to_domain(model: ReviewTaskModel) -> ReviewTask:
+        evidence = model.evidence or {}
+        return ReviewTask(
+            id=UUID(model.task_id),
+            semantic_assertion_ref=model.semantic_assertion_id,
+            review_class=evidence.get("review_class", "governance"),
+            review_type=evidence.get("review_type", "semantic_mapping"),
+            subject_ref=evidence.get("subject_ref"),
+            status=model.status,
+            priority=model.priority,
+            reason=model.reason,
+            reason_codes=list(evidence.get("reason_codes") or []),
+            evidence_refs=list(evidence.get("evidence_refs") or []),
+            candidate_evidence=list(evidence.get("candidate_evidence") or []),
+            assignee=model.assignee,
+            resolution_note=model.resolution_note,
+            resolution_code=evidence.get("resolution_code"),
+            resolution_evidence_refs=list(evidence.get("resolution_evidence_refs") or []),
+            affects_canonical_version_refs=list(evidence.get("affects_canonical_version_refs") or []),
+            affects_semantic_version_refs=list(evidence.get("affects_semantic_version_refs") or []),
+            affects_lineage_event_refs=list(evidence.get("affects_lineage_event_refs") or []),
+            validation_outcome=model.validation_outcome,
+        )
