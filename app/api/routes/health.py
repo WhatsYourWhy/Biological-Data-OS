@@ -19,8 +19,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 @router.get("/health")
-def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+def health_check(container: RuntimeContainer = Depends(get_runtime_container)) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "runtime": {"review_runtime_repository_mode": container.review_runtime_repository_mode},
+    }
 
 
 def _probe_database(session: Session) -> dict[str, str]:
@@ -104,6 +107,7 @@ def readiness_check(
     response.status_code = status.HTTP_200_OK if is_ready else status.HTTP_503_SERVICE_UNAVAILABLE
     return {
         "status": "ready" if is_ready else "not_ready",
+        "runtime": {"review_runtime_repository_mode": container.review_runtime_repository_mode},
         "database": database,
         "migrations": migrations,
         "dependencies": dependencies,
