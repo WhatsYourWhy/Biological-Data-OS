@@ -1,111 +1,149 @@
-# Biological Data OS (V1 Reference Monolith)
+# Biological Data OS
 
-Biological Data OS is a FastAPI + SQLAlchemy reference implementation for deterministic-first biological data ingestion, semantic resolution, lineage-backed trust workflows, and service-level retrieval.
+Biological Data OS is a single-service API for ingesting biological data, normalizing it into a canonical shape, attaching semantic interpretations, and recording lineage events for auditability.
 
-## Current architecture status
+It is implemented as a FastAPI + SQLAlchemy monolith and runs locally with SQLite by default.
 
-The repository is a **V1 monolith** with an end-to-end in-process trust-plane pipeline and database-backed persistence.
+## What this project does (today)
 
-### Implemented now
-- **HTTP API** route groups under `app/api/routes/`: `/health`, `/ready`, `/ingest`, `/sources`, `/canonical-records`, `/semantic-assertions`, `/semantic-artifacts`, `/review`, `/lineage`, and `/workflows`.
-- **Service orchestration** in `app/services/` for ingest/canonicalization, semantic resolution, review lifecycle, lineage emission, observability, and retrieval workflows.
-- **Persistence + migrations** via SQLAlchemy repositories in `app/persistence/` and Alembic revisions in `migrations/versions/`.
-- **Coverage** via unit, integration, architecture, and persistence tests in `tests/`.
+At a high level, the service processes incoming records through a deterministic pipeline:
 
-### Current limitations
-- `GET /workflows/` currently returns an empty placeholder listing (`{"workflows": []}`), while observability and validation dashboard endpoints are implemented.
-- Default runtime wiring keeps review runtime queue state in-memory (`InMemoryReviewRuntimeRepository`) unless extended by higher-level integrations.
+1. Accepts an ingest request (`POST /ingest/`).
+2. Stores raw payload bytes as an artifact.
+3. Creates normalized (canonical) records.
+4. Produces semantic assertions/artifacts from canonical data.
+5. Applies policy and validation checks.
+6. Emits lineage events so processing decisions can be traced.
+7. Exposes query/listing endpoints for records, assertions, workflows, review state, and lineage.
 
-## Repository map
+This repository includes API routes, service-layer orchestration, persistence models/repositories, migrations, and tests in one codebase.
 
-- `app/api/` – FastAPI routers and route handlers.
-- `app/domain/` – typed contracts and enums.
-- `app/services/` – ingest/canonical/semantic/review/lineage/retrieval services.
-- `app/rules/` – deterministic transformation rules and normalization.
-- `app/policy/` – trust/policy evaluator primitives.
-- `app/persistence/` – SQLAlchemy models and repositories.
-- `migrations/` – Alembic environment and schema revisions.
-- `docs/` – architecture notes, API contracts, runbooks, and release workflows.
-- `tests/` – unit, integration, architecture, and persistence tests.
+## Who this is for
 
-## Setup
+- **Researchers / domain experts**: inspect how biological payloads become canonical records and semantic assertions.
+- **Platform/data engineers**: run and extend a deterministic-first ingest + lineage pipeline.
+- **Review/compliance stakeholders**: inspect workflow status, validation outcomes, and lineage/audit exports.
+- **Developers new to the stack**: run everything locally without external infrastructure.
 
-### Prerequisites
-- Python 3.11+
-- `pip`
+## Architecture at a glance
 
-### Install
+- **API layer**: FastAPI routers under `app/api/routes/`.
+- **Service layer**: orchestration under `app/services/`.
+- **Domain contracts/types**: `app/domain/` and `app/services/contracts.py`.
+- **Policy/rules**: deterministic transforms and trust/policy logic in `app/rules/`, `app/policy/`, and `app/trust_plane/`.
+- **Persistence**: SQLAlchemy models and repositories under `app/persistence/`.
+- **Migrations**: Alembic scripts in `migrations/`.
+
+## HTTP API surface
+
+Mounted route groups:
+
+- `GET /health`
+- `GET /ready`
+- `POST /ingest/`
+- `GET|POST|PATCH|DELETE /sources...`
+- `GET /canonical-records/`
+- `GET /semantic-assertions/`
+- `POST /semantic-artifacts/...`
+- `GET /review/`
+- `GET /review/observability`
+- `GET /lineage/`
+- `GET /lineage/audit-export/{workflow_run_id}`
+- `GET /workflows/`
+- `GET /workflows/observability`
+- `GET /workflows/validation/outcomes/by-source-family`
+- `GET /workflows/validation/outcomes/by-connector-version`
+- `GET /workflows/semantic/staleness/by-object-kind`
+
+Interactive docs are available at `/docs` when the server is running.
+
+## Runtime behavior and defaults
+
+### Database
+
+- Default DB URL: `sqlite:///./bio_data_os.db`
+- Override with `DATABASE_URL`.
+
+### Review runtime repository
+
+- `REVIEW_RUNTIME_REPOSITORY=memory` (default): in-memory review runtime state (non-durable across process restarts).
+- `REVIEW_RUNTIME_REPOSITORY=persistent`: persist review runtime data in the configured database.
+
+### Raw artifact storage
+
+- `RAW_STORE_BACKEND=memory` (default): in-memory raw payload store (non-durable across process restarts).
+- `RAW_STORE_BACKEND=filesystem`: file-backed raw store.
+- `RAW_STORE_PATH`: directory used when filesystem backend is selected.
+
+## Quickstart (local)
+
+### 1) Install
 
 ```bash
 python -m pip install -e '.[dev]'
 ```
 
-### Optional database configuration
-By default, the app uses:
-
-```text
-sqlite:///./bio_data_os.db
-```
-
-You can override it with:
+If tools like `pytest`, `uvicorn`, `alembic`, or `ruff` are not found, add:
 
 ```bash
-export DATABASE_URL='sqlite:///./bio_data_os.db'
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-### Apply migrations
+### 2) Apply migrations
 
 ```bash
 alembic upgrade head
 ```
 
-## Run instructions
-
-### Run API locally
+### 3) Run API
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
 Then open:
-- API root: `http://127.0.0.1:8000`
-- OpenAPI docs: `http://127.0.0.1:8000/docs`
 
-### Run API with Docker Compose (optional)
+- `http://127.0.0.1:8000`
+- `http://127.0.0.1:8000/docs`
 
-```bash
-docker compose up --build api
-```
-
-Then open:
-- API root: `http://127.0.0.1:8000`
-- OpenAPI docs: `http://127.0.0.1:8000/docs`
-
-### Run test suite
+### 4) Run tests
 
 ```bash
 pytest -q
 ```
 
-## Core workflows
+### 5) Lint
 
-- Ingestion lifecycle: `docs/ingestion_lifecycle.md`
-- Canonicalization pipeline: `docs/canonicalization_pipeline.md`
-- Semantic resolution: `docs/semantic_resolution.md`
-- Review workflow: `docs/review_workflow.md`
-- Lineage querying and audit export: `docs/lineage_querying.md`
+```bash
+ruff check .
+```
 
-## Authoritative docs
+## Docker (optional)
 
-- Architecture: `docs/architecture.md`
-- API contracts: `docs/api/routes_contracts.md` and `docs/api/retrieval.md`
-- Validation and conformance: `docs/validation_matrix.md`
-- Current release scope/limits: `docs/current_release_scope.md`
-- Documentation authority index: `docs/biological_data_os_docs_index.md`
+```bash
+docker compose up --build api
+```
 
-## Operations and release docs
+## Repository map
 
-- Incident runbooks: `docs/runbooks/`
-- Migration operations: `docs/operations/migrations.md`
-- Release process + freshness gate: `docs/release_checklist.md` and `docs/doc_freshness_checklist.md`
-- Archived docs and superseded notes: `docs/archive/README.md`
+- `app/api/` – FastAPI routing layer.
+- `app/services/` – ingest/canonical/semantic/review/lineage/workflow orchestration.
+- `app/domain/` – enums and domain contracts.
+- `app/rules/` – deterministic canonicalization and normalization rules.
+- `app/policy/` – policy/trust evaluators.
+- `app/persistence/` – SQLAlchemy models/repositories.
+- `migrations/` – Alembic migration config and revisions.
+- `docs/` – architecture, API contracts, workflows, runbooks, and operations.
+- `tests/` – unit/integration/architecture/persistence coverage.
+
+## Scope notes
+
+This is currently a **monolith reference implementation** intended for local/dev and iterative extension. It is designed to be self-contained, with minimal required infrastructure.
+
+For deeper implementation detail, start with:
+
+- `docs/architecture.md`
+- `docs/api/routes_contracts.md`
+- `docs/review_workflow.md`
+- `docs/lineage_querying.md`
+- `docs/operations/migrations.md`
