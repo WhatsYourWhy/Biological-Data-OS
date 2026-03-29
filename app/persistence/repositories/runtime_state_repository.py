@@ -102,6 +102,7 @@ class InMemoryReviewRuntimeRepository(ReviewRuntimeRepository):
 
 class PersistentReviewRuntimeRepository(ReviewRuntimeRepository):
     _WORKFLOW_RUNTIME_ID = "__review_runtime__"
+    _DECISION_OUTCOME_RUNTIME_ID = "__review_runtime_decision__"
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -202,7 +203,24 @@ class PersistentReviewRuntimeRepository(ReviewRuntimeRepository):
         )
 
     def increment_decision_outcome(self, decision: str) -> None:
-        return
+        if decision not in {"approved", "rejected"}:
+            return
+        latest_version = (
+            self._session.query(func.max(WorkflowRunModel.run_version))
+            .filter(WorkflowRunModel.workflow_run_id == self._DECISION_OUTCOME_RUNTIME_ID)
+            .scalar()
+            or 0
+        )
+        self._session.add(
+            WorkflowRunModel(
+                workflow_run_id=self._DECISION_OUTCOME_RUNTIME_ID,
+                run_version=latest_version + 1,
+                status="active",
+                run_metadata={"decision": decision},
+                event_version=1,
+            )
+        )
+        self._session.flush()
 
     def record_workflow(self, *, escalated: bool) -> None:
         latest_version = (
@@ -223,9 +241,6 @@ class PersistentReviewRuntimeRepository(ReviewRuntimeRepository):
         self._session.flush()
 
     def get_state(self) -> ReviewRuntimeState:
-        decision_records = [decision for decision in (self.get_decision(task.id) for task in self.list_tasks()) if decision is not None]
-        approved_outcomes = sum(1 for decision in decision_records if decision.decision == "approved")
-        rejected_outcomes = sum(1 for decision in decision_records if decision.decision == "rejected")
         workflow_total = (
             self._session.query(func.count(WorkflowRunModel.id))
             .filter(WorkflowRunModel.workflow_run_id == self._WORKFLOW_RUNTIME_ID)
@@ -241,11 +256,29 @@ class PersistentReviewRuntimeRepository(ReviewRuntimeRepository):
             .scalar()
             or 0
         )
+        approved_outcomes = (
+            self._session.query(func.count(WorkflowRunModel.id))
+            .filter(
+                WorkflowRunModel.workflow_run_id == self._DECISION_OUTCOME_RUNTIME_ID,
+                WorkflowRunModel.run_metadata["decision"].as_string() == "approved",
+            )
+            .scalar()
+            or 0
+        )
+        rejected_outcomes = (
+            self._session.query(func.count(WorkflowRunModel.id))
+            .filter(
+                WorkflowRunModel.workflow_run_id == self._DECISION_OUTCOME_RUNTIME_ID,
+                WorkflowRunModel.run_metadata["decision"].as_string() == "rejected",
+            )
+            .scalar()
+            or 0
+        )
         return ReviewRuntimeState(
             workflow_total=int(workflow_total),
             workflow_escalated=int(workflow_escalated),
-            approved_outcomes=approved_outcomes,
-            rejected_outcomes=rejected_outcomes,
+            approved_outcomes=int(approved_outcomes),
+            rejected_outcomes=int(rejected_outcomes),
         )
 
     def _latest_task_models(self) -> dict[str, ReviewTaskModel]:

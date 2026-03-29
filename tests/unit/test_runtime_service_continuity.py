@@ -68,3 +68,22 @@ def test_runtime_container_supports_persistent_review_runtime_repository(monkeyp
     assert isinstance(repository, PersistentReviewRuntimeRepository)
 
     session.close()
+
+
+def test_persistent_review_runtime_repository_tracks_decision_outcomes_independently() -> None:
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False, class_=Session)
+
+    session = SessionLocal()
+    repository = PersistentReviewRuntimeRepository(session=session)
+    repository.increment_decision_outcome("approved")
+    repository.increment_decision_outcome("rejected")
+    repository.increment_decision_outcome("approved")
+    repository.increment_decision_outcome("escalated")
+
+    state = repository.get_state()
+
+    assert state.approved_outcomes == 2
+    assert state.rejected_outcomes == 1
+    session.close()
